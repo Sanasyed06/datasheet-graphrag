@@ -15,6 +15,7 @@ public class LlmConfig {
     public LlmClient llmClient(GraphRagProperties properties) {
         var llm = properties.llm();
         return new CachingLlmClient(new OpenAiCompatibleClient(llm), properties.cacheDir(),
-                llm.baseUrl() + "|" + llm.chatModel(), llm.baseUrl() + "|" + llm.embeddingModel());
+                llm.baseUrl() + "|" + llm.chatModel(), llm.baseUrl() + "|" + llm.embeddingModel(),
+                llm.baseUrl() + "|" + llm.effectiveVisionModel());
     }
 }

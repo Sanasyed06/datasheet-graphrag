@@ -71,7 +71,9 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
             while (root.getCause() != null && root.getCause() != root) {
                 root = root.getCause();
             }
-            System.err.println("ERROR: " + root.getMessage());
+            System.err.println("ERROR: " + (root.getMessage() != null ? root.getMessage()
+                    : root.getClass().getSimpleName() + (root != e && e.getMessage() != null
+                            ? " (" + e.getMessage() + ")" : "")));
             exitCode = 1;
         }
     }

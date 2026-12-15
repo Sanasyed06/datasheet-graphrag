@@ -15,3 +15,5 @@ graphrag:
     max-output-tokens: 8000
     concurrency: 2
     max-retries: 8
+  ingest:
+    describe-images: true  # Gemini reads images, so figures and diagrams become searchable

@@ -22,6 +22,7 @@ public final class Prompts {
     public static final String GLOBAL_MAP = "global_map";
     public static final String GLOBAL_REDUCE = "global_reduce";
     public static final String BASIC_SEARCH = "basic_search";
+    public static final String DESCRIBE_PAGE_FIGURES = "describe_page_figures";
 
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
 

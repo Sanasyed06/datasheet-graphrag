@@ -24,13 +24,33 @@ public class CachingLlmClient implements LlmClient {
     private final Path embeddingDir;
     private final String chatModel;
     private final String embeddingModel;
+    private final String visionModel;
 
-    public CachingLlmClient(LlmClient delegate, Path cacheDir, String chatModel, String embeddingModel) {
+    public CachingLlmClient(LlmClient delegate, Path cacheDir, String chatModel, String embeddingModel,
+            String visionModel) {
         this.delegate = delegate;
         this.chatDir = cacheDir.resolve("chat");
         this.embeddingDir = cacheDir.resolve("embeddings");
         this.chatModel = chatModel;
         this.embeddingModel = embeddingModel;
+        this.visionModel = visionModel;
+    }
+
+    @Override
+    public String describeImage(String prompt, byte[] png) {
+        String imageHash;
+        try {
+            imageHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(png));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        Path file = chatDir.resolve(hash(visionModel + "|image|" + imageHash + "|" + prompt) + ".txt");
+        if (Files.exists(file)) {
+            return read(file);
+        }
+        String response = delegate.describeImage(prompt, png);
+        write(file, response);
+        return response;
     }
 
     @Override

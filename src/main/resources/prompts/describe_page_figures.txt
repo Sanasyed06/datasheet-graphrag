@@ -1,0 +1,12 @@
+You are reading page {page_number} of a product datasheet. The page's text has already been extracted
+separately, so describe only what can be learned from its FIGURES: product photos, wiring or terminal
+diagrams, mounting drawings, dimension drawings, charts and icons. Ignore plain paragraphs and tables of text.
+
+For each figure, write a short paragraph that starts with "Figure:" and states:
+- what it shows, using the exact part numbers and labels printed in or next to it (e.g. 4098-9792, terminal 3);
+- every dimension with its unit (e.g. 6.8 in / 173 mm diameter), and which part it belongs to;
+- connections: which terminal or wire goes where, and what is optional or required;
+- visible physical details useful for identifying the product (shape, colour, LEDs, mounting holes).
+
+Be factual and specific. Do not guess at values you cannot read. Do not repeat the page's text.
+If the page has no figures, reply with exactly: NONE

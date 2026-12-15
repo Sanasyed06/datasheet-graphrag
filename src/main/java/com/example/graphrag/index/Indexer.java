@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 import org.slf4j.Logger;
@@ -24,6 +25,7 @@ import com.example.graphrag.model.GraphIndex.CommunityReport;
 import com.example.graphrag.model.GraphIndex.Entity;
 import com.example.graphrag.model.GraphIndex.SourceDocument;
 import com.example.graphrag.model.GraphIndex.TextUnit;
+import com.example.graphrag.prompt.Prompts;
 import com.example.graphrag.store.IndexStore;
 
 /**
@@ -114,11 +116,15 @@ public class Indexer {
         if (pdfs.isEmpty()) {
             throw new IllegalStateException("No PDF files found in " + dataDir.toAbsolutePath());
         }
-        PdfTextExtractor extractor = new PdfTextExtractor();
+        PdfTextExtractor extractor = createPdfExtractor();
         List<SourceDocument> documents = new ArrayList<>();
         for (Path pdf : pdfs) {
             try {
                 var extracted = extractor.extract(pdf);
+                if (properties.ingest().describeImages()) {
+                    log.info("Described figures on {} of {} page(s) of {}", extracted.pagesWithFigures(),
+                            extracted.pageCount(), pdf.getFileName());
+                }
                 documents.add(new SourceDocument(String.valueOf(documents.size()), pdf.getFileName().toString(),
                         extracted.title(), extracted.pageCount(), extracted.text()));
             } catch (IOException e) {
@@ -126,6 +132,17 @@ public class Indexer {
             }
         }
         return documents;
+    }
+
+    private PdfTextExtractor createPdfExtractor() {
+        var ingest = properties.ingest();
+        if (!ingest.describeImages()) {
+            return new PdfTextExtractor();
+        }
+        return new PdfTextExtractor(
+                (page, png) -> llm.describeImage(Prompts.render(Prompts.DESCRIBE_PAGE_FIGURES,
+                        Map.of("page_number", String.valueOf(page))), png),
+                ingest.imageDpi(), properties.llm().concurrency());
     }
 
     private List<float[]> embedAll(List<String> texts) {

@@ -2,6 +2,7 @@ package com.example.graphrag.llm;
 
 import java.net.http.HttpClient;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +57,28 @@ public class OpenAiCompatibleClient implements LlmClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.chatModel());
         body.put("messages", messages);
+        addGenerationOptions(body);
+        if (jsonMode) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
+        JsonNode response = post("/chat/completions", body);
+        return response.path("choices").path(0).path("message").path("content").asString("");
+    }
+
+    @Override
+    public String describeImage(String prompt, byte[] png) {
+        String dataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(png);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", config.effectiveVisionModel());
+        body.put("messages", List.of(Map.of("role", "user", "content", List.of(
+                Map.of("type", "text", "text", prompt),
+                Map.of("type", "image_url", "image_url", Map.of("url", dataUrl))))));
+        addGenerationOptions(body);
+        JsonNode response = post("/chat/completions", body);
+        return response.path("choices").path(0).path("message").path("content").asString("");
+    }
+
+    private void addGenerationOptions(Map<String, Object> body) {
         body.put("temperature", config.temperature());
         if (config.maxOutputTokens() > 0) {
             body.put("max_tokens", config.maxOutputTokens());
@@ -63,11 +86,6 @@ public class OpenAiCompatibleClient implements LlmClient {
         if (config.reasoningEffort() != null && !config.reasoningEffort().isBlank()) {
             body.put("reasoning_effort", config.reasoningEffort());
         }
-        if (jsonMode) {
-            body.put("response_format", Map.of("type", "json_object"));
-        }
-        JsonNode response = post("/chat/completions", body);
-        return response.path("choices").path(0).path("message").path("content").asString("");
     }
 
     @Override

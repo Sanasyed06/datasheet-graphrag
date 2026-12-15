@@ -23,6 +23,11 @@ graphrag:
     chat-model: ${GRAPHRAG_CHAT_MODEL:gpt-4.1}
     embedding-model: ${GRAPHRAG_EMBEDDING_MODEL:text-embedding-3-small}
     concurrency: 4
+  ingest:
+    # Render each page and let a vision model (gpt-4.1, Gemini) describe its photos and diagrams,
+    # so questions about figures can be answered. One extra LLM call per page.
+    describe-images: ${GRAPHRAG_DESCRIBE_IMAGES:false}
+    image-dpi: 120
   chunking:
     size-words: 450
     overlap-words: 90

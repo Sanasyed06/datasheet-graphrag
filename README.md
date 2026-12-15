@@ -179,12 +179,29 @@ running it again continues where it stopped. For a faster but weaker run, use a 
 `ollama pull qwen2.5:3b`, then add `--graphrag.llm.chat-model=qwen2.5:3b` to both commands.
 Don't mix models: delete `output\` before re-indexing with a different model.
 
+## Questions about pictures and diagrams
+
+PDF text extraction can't see photos, wiring diagrams or dimension drawings. With
+`graphrag.ingest.describe-images=true`, indexing also renders every page as an image and asks a
+vision model to describe its figures: part numbers, terminals, connections and dimensions
+(`prompts/describe_page_figures.txt`). The description is added to that page's text under
+`[Figures on page N]`, so it goes into the knowledge graph and answers can cite it.
+
+- **Gemini profile:** on by default.
+- **OpenAI:** add `--graphrag.ingest.describe-images=true` to the `index` command (`gpt-4.1` reads images).
+- **Ollama:** the default text model can't read images. Pull a vision model (`ollama pull llava`) and add
+  `--graphrag.ingest.describe-images=true --graphrag.llm.vision-model=llava`.
+
+It costs one extra LLM call per page (6 for this datasheet). After turning it on, run `index` again;
+example question: `query "How is a remote LED wired to the 4098-9792 base?"`.
+
 ## How it works
 
 ### Indexing (`Indexer`)
 
 1. **PDF → text**: PDFBox extracts each page; lines repeated on most pages (running headers/footers)
-   are removed and `[Page N]` markers are added so answers can cite pages.
+   are removed and `[Page N]` markers are added so answers can cite pages. Optionally, a vision model
+   describes each page's figures (see above).
 2. **Chunking**: 450-word windows with 90 words of overlap.
 3. **Graph extraction**: for each chunk the LLM returns entities and relationships in the GraphRAG
    tuple format. The prompt (`prompts/extract_graph.txt`) is tuned for datasheets: every part number is an
@@ -230,6 +247,8 @@ All settings are in `src/main/resources/application.yml` (or override on the com
 | `graphrag.llm.embedding-model` | `text-embedding-3-small` | Embedding model |
 | `graphrag.llm.concurrency` | `4` | Parallel LLM calls |
 | `graphrag.llm.max-output-tokens` | `4000` | Maximum length of each LLM reply |
+| `graphrag.ingest.describe-images` | `false` (`true` in the gemini profile) | Let a vision model describe the figures on each page (see below) |
+| `graphrag.llm.vision-model` | same as chat model | Model used to read page images |
 | `graphrag.chunking.size-words` / `overlap-words` | `450` / `90` | Chunk size |
 | `graphrag.extraction.max-gleanings` | `1` | Extra extraction passes per chunk |
 | `graphrag.communities.max-cluster-size` | `10` | Split communities larger than this |

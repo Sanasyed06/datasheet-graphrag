@@ -16,6 +16,7 @@ public record GraphRagProperties(
         @DefaultValue("output") Path outputDir,
         @DefaultValue("cache") Path cacheDir,
         @DefaultValue Llm llm,
+        @DefaultValue Ingest ingest,
         @DefaultValue Chunking chunking,
         @DefaultValue Extraction extraction,
         @DefaultValue Communities communities,
@@ -33,10 +34,22 @@ public record GraphRagProperties(
             @DefaultValue("4000") int maxOutputTokens,
             /** Optional "reasoning_effort" for thinking models (e.g. "low" for Gemini). Blank = not sent. */
             String reasoningEffort,
+            /** Model that reads page images when ingest.describe-images is on. Blank = chat-model. */
+            String visionModel,
             @DefaultValue("120s") Duration timeout,
             @DefaultValue("5") int maxRetries,
             @DefaultValue("4") int concurrency,
             @DefaultValue("32") int embeddingBatchSize) {
+        public String effectiveVisionModel() {
+            return visionModel == null || visionModel.isBlank() ? chatModel : visionModel;
+        }
+    }
+
+    public record Ingest(
+            /** Render each PDF page and let a vision model describe its figures (photos, diagrams, drawings). */
+            @DefaultValue("false") boolean describeImages,
+            /** Resolution of the rendered page images. */
+            @DefaultValue("120") int imageDpi) {
     }
 
     public record Chunking(

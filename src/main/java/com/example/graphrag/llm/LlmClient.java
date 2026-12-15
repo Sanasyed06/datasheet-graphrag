@@ -37,4 +37,9 @@ public interface LlmClient {
     default float[] embed(String text) {
         return embed(List.of(text)).getFirst();
     }
+
+    /** Answers {@code prompt} about a PNG image. Needs a vision-capable model. */
+    default String describeImage(String prompt, byte[] png) {
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " cannot read images");
+    }
 }
