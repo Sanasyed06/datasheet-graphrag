@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: datasheet-graphrag
+  config:
+    # Optional local secrets file (OPENAI_API_KEY=...), never committed.
+    import: optional:file:.env[.properties]
+
+server:
+  port: ${PORT:8080}
+
+graphrag:
+  data-dir: data
+  output-dir: output
+  cache-dir: cache
+  llm:
+    # Any OpenAI-compatible endpoint works:
+    #   OpenAI        https://api.openai.com/v1
+    #   Ollama        http://localhost:11434/v1   (api key can be any text, e.g. "ollama")
+    #   Azure OpenAI  https://<resource>.openai.azure.com/openai/v1  with auth-header: api-key
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    api-key: ${OPENAI_API_KEY:}
+    auth-header: ${OPENAI_AUTH_HEADER:Authorization}
+    chat-model: ${GRAPHRAG_CHAT_MODEL:gpt-4.1}
+    embedding-model: ${GRAPHRAG_EMBEDDING_MODEL:text-embedding-3-small}
+    concurrency: 4
+  chunking:
+    size-words: 450
+    overlap-words: 90
+  extraction:
+    max-gleanings: 1
+  communities:
+    max-cluster-size: 10
+  query:
+    top-entities: 10
+    max-reports: 3
+    max-text-units: 8
+    response-type: Multiple paragraphs
+
+logging:
+  level:
+    org.apache.fontbox: ERROR
+    org.apache.pdfbox: ERROR

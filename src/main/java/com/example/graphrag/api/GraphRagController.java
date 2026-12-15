@@ -1,0 +1,107 @@
+package com.example.graphrag.api;
+
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.example.graphrag.index.Indexer;
+import com.example.graphrag.model.GraphIndex;
+import com.example.graphrag.query.QueryResult;
+import com.example.graphrag.query.QueryService;
+import com.example.graphrag.query.SearchMode;
+import com.example.graphrag.store.IndexStore;
+
+@RestController
+@RequestMapping("/api")
+public class GraphRagController {
+
+    public record QueryRequest(String question, String mode, String responseType) {
+    }
+
+    public record EntityView(String id, String name, String type, String description, int degree,
+                             List<String> relatedTo) {
+    }
+
+    private final QueryService queryService;
+    private final Indexer indexer;
+    private final IndexStore store;
+
+    public GraphRagController(QueryService queryService, Indexer indexer, IndexStore store) {
+        this.queryService = queryService;
+        this.indexer = indexer;
+        this.store = store;
+    }
+
+    @PostMapping("/query")
+    public QueryResult query(@RequestBody QueryRequest request) {
+        return queryService.ask(request.question(), SearchMode.parse(request.mode()), request.responseType());
+    }
+
+    @PostMapping("/index")
+    public Map<String, Object> index() {
+        return Stats.of(indexer.run());
+    }
+
+    @GetMapping("/stats")
+    public Map<String, Object> stats() {
+        return Stats.of(store.require());
+    }
+
+    @GetMapping("/entities/{name}")
+    public ResponseEntity<EntityView> entity(@PathVariable String name) {
+        GraphIndex index = store.require();
+        String key = name.strip().toUpperCase(Locale.ROOT);
+        return index.entities().stream().filter(e -> e.name().equals(key)).findFirst()
+                .map(e -> ResponseEntity.ok(new EntityView(e.id(), e.name(), e.type(), e.description(), e.degree(),
+                        index.relationships().stream()
+                                .filter(r -> r.source().equals(key) || r.target().equals(key))
+                                .sorted(Comparator.comparingDouble(GraphIndex.Relationship::weight).reversed())
+                                .map(r -> (r.source().equals(key) ? r.target() : r.source()) + ": " + r.description())
+                                .toList())))
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
+    public ResponseEntity<Map<String, String>> badRequest(RuntimeException e) {
+        HttpStatus status = e instanceof IllegalArgumentException ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
+        return ResponseEntity.status(status).body(Map.of("error", String.valueOf(e.getMessage())));
+    }
+
+    /** Summary numbers of an index, shared by the REST API and the CLI. */
+    public static final class Stats {
+
+        private Stats() {
+        }
+
+        public static Map<String, Object> of(GraphIndex index) {
+            Map<String, Object> stats = new LinkedHashMap<>();
+            stats.put("createdAt", index.createdAt().toString());
+            stats.put("documents", index.documents().stream().map(GraphIndex.SourceDocument::fileName).toList());
+            stats.put("textUnits", index.textUnits().size());
+            stats.put("entities", index.entities().size());
+            stats.put("relationships", index.relationships().size());
+            stats.put("communities", index.communities().size());
+            stats.put("communityReports", index.reports().size());
+            stats.put("entityTypes", index.entities().stream()
+                    .collect(Collectors.groupingBy(GraphIndex.Entity::type, java.util.TreeMap::new,
+                            Collectors.counting())));
+            stats.put("topEntities", index.entities().stream()
+                    .sorted(Comparator.comparingInt(GraphIndex.Entity::degree).reversed())
+                    .limit(10).map(e -> e.name() + " (" + e.degree() + ")").toList());
+            return stats;
+        }
+    }
+}

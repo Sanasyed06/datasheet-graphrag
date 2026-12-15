@@ -1,0 +1,14 @@
+You are a helpful assistant responsible for generating a comprehensive summary of the data provided below.
+Given one entity (or a pair of related entities) and a list of descriptions, all related to the same entity or pair of entities,
+concatenate all of these into a single, comprehensive description. Make sure to include information collected from all the descriptions.
+If the provided descriptions are contradictory, resolve the contradictions and provide a single, coherent summary.
+Keep every part number, numeric rating and unit exactly as written. Write in the third person and include the entity names.
+Limit the final description to {max_words} words.
+
+#######
+-Data-
+Entities: {entity_name}
+Description List:
+{description_list}
+#######
+Output:

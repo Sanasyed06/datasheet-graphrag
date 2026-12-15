@@ -1,0 +1,194 @@
+# Datasheet GraphRAG (Java / Spring Boot)
+
+A **GraphRAG** question-answering system for the Simplex datasheet
+**S4098-0019 – TrueAlarm Analog Sensors (Photoelectric and Heat, Standard Bases and Accessories)**,
+written in **Java 21 + Spring Boot 4**.
+
+It implements the Microsoft GraphRAG approach in plain Java: instead of only searching text chunks
+(classic RAG), it uses an LLM to build a **knowledge graph** of the datasheet (products, bases, relays,
+control units, ratings, standards ...), groups the graph into **communities**, writes a **report** per
+community, and answers questions from the graph.
+
+```
+datasheet-graphrag/
+├── data/                         ← the PDF(s) to index (S4098-0019 is included)
+├── src/main/java/.../graphrag/
+│   ├── ingest/   PdfTextExtractor     PDF → text (Apache PDFBox), page markers, header/footer removal
+│   ├── index/    TextChunker          overlapping word chunks, tracks page numbers
+│   │             GraphExtractor       LLM extracts entities + relationships (with "gleaning" follow-ups)
+│   │             ExtractionParser     parses the GraphRAG tuple format
+│   │             GraphMerger          de-duplicates nodes/edges, LLM summarizes descriptions
+│   │             Louvain              community detection (modularity clustering, hand-written)
+│   │             CommunityDetector    hierarchical communities (large ones are split into levels)
+│   │             CommunityReporter    LLM writes a JSON report for each community
+│   │             Indexer              runs the whole pipeline
+│   ├── query/    LocalSearch          entity-centric search (specific questions)
+│   │             GlobalSearch         map-reduce over community reports (broad questions)
+│   │             BasicSearch          plain vector RAG, for comparison
+│   ├── llm/      OpenAiCompatibleClient (Spring RestClient, retries)  + CachingLlmClient (disk cache)
+│   ├── store/    IndexStore (output/index.json)  + GraphMlExporter (output/graph.graphml)
+│   ├── api/      GraphRagController   REST API
+│   └── cli/      CliRunner            command-line mode
+├── src/main/resources/prompts/   all LLM prompts (editable text files)
+├── src/main/resources/application.yml   all settings
+├── src/test/                     JUnit tests, run fully offline with a fake LLM
+├── .env.example                  template for your API key
+└── mvnw / mvnw.cmd               Maven wrapper (no Maven install needed)
+```
+
+## Steps
+
+### 1. Prerequisites
+
+- **JDK 21 or newer** (`java -version`). Maven is *not* required; the wrapper downloads it.
+- An **OpenAI API key** (platform.openai.com → API keys; the account needs billing enabled).
+  Alternatives: Azure OpenAI, or a free local model through [Ollama](https://ollama.com) (see `.env.example`).
+
+### 2. Configure the API key
+
+```powershell
+Copy-Item .env.example .env      # Windows   (macOS/Linux: cp .env.example .env)
+notepad .env                     # replace <API_KEY> with your key
+```
+
+Or set the environment variable `OPENAI_API_KEY` instead. Never commit or share `.env`.
+
+### 3. Build and test
+
+```powershell
+.\mvnw.cmd clean package         # macOS/Linux: ./mvnw clean package
+```
+
+This compiles, runs the tests (offline, no API key needed), and creates
+`target\datasheet-graphrag-1.0.0.jar`.
+
+### 4. Build the knowledge graph (index)
+
+```powershell
+java -jar target\datasheet-graphrag-1.0.0.jar index
+```
+
+Output:
+
+```
+1/6 Loaded 1 PDF(s) ...
+2/6 Split into 8 text units
+3/6 Extracted graph: N entities, M relationships
+4/6 Detected K communities in L level(s)
+5/6 Wrote K community reports
+6/6 Embedded ...
+Index saved to output\index.json
+```
+
+It takes a few minutes and costs well under 1 USD with `gpt-4.1` for this 6-page datasheet.
+LLM replies are cached in `cache\`, so re-running is fast and free.
+To index other datasheets, put the PDFs in `data\` and run `index` again.
+
+### 5. Ask questions (CLI)
+
+```powershell
+java -jar target\datasheet-graphrag-1.0.0.jar query "Which sensor bases support a supervised relay, and which relay does each need?"
+java -jar target\datasheet-graphrag-1.0.0.jar query --mode=global "Summarize the product families in this datasheet"
+java -jar target\datasheet-graphrag-1.0.0.jar query --mode=basic "What are the heat sensor temperature thresholds?"
+java -jar target\datasheet-graphrag-1.0.0.jar query --show-context "Is the 4098-9791 base compatible with the 2120 CDT?"
+java -jar target\datasheet-graphrag-1.0.0.jar stats
+```
+
+| Mode | Use for | How it works |
+| --- | --- | --- |
+| `local` (default) | Specific questions: a part number, rating, compatibility | Finds the closest entities (part numbers in the question are matched exactly), adds their relationships, community reports and source text, then answers |
+| `global` | Broad questions about the whole datasheet | Map: each batch of community reports → scored key points. Reduce: best points → one answer |
+| `basic` | Baseline comparison | Classic RAG: top-k similar text chunks |
+
+Answers cite their evidence, e.g. `[Data: Entities (3, 7); Relationships (12); Sources (2)]`.
+`--show-context` prints exactly what the LLM was given.
+
+### 6. Run as a REST service (optional)
+
+```powershell
+java -jar target\datasheet-graphrag-1.0.0.jar
+```
+
+```powershell
+# Ask a question
+Invoke-RestMethod -Method Post http://localhost:8080/api/query -ContentType 'application/json' `
+  -Body '{"question":"What relay does the 4098-9780 base use?","mode":"local"}'
+# Other endpoints
+Invoke-RestMethod http://localhost:8080/api/stats              # index summary
+Invoke-RestMethod http://localhost:8080/api/entities/4098-9780  # one node and its neighbours
+Invoke-RestMethod -Method Post http://localhost:8080/api/index  # re-index
+```
+
+curl: `curl -X POST localhost:8080/api/query -H "Content-Type: application/json" -d "{\"question\":\"...\"}"`
+
+### 7. Look at the graph (optional)
+
+Open `output\graph.graphml` in [Gephi](https://gephi.org) or [yEd](https://www.yworks.com/products/yed),
+or import it into Neo4j (APOC `apoc.import.graphml`). Nodes carry `type`, `description` and `community`.
+
+## How it works
+
+### Indexing (`Indexer`)
+
+1. **PDF → text**: PDFBox extracts each page; lines repeated on most pages (running headers/footers)
+   are removed and `[Page N]` markers are added so answers can cite pages.
+2. **Chunking**: 450-word windows with 90 words of overlap.
+3. **Graph extraction**: for each chunk the LLM returns entities and relationships in the GraphRAG
+   tuple format. The prompt (`prompts/extract_graph.txt`) is tuned for datasheets: every part number is an
+   entity, selection-chart rows become compatibility edges, "NOT COMPATIBLE" is kept explicit, and
+   ratings keep exact values and units. A follow-up "gleaning" turn picks up missed items.
+4. **Merging**: same-name entities merge; edges between the same pair merge with summed weight;
+   multiple descriptions are summarized by the LLM.
+5. **Communities**: Louvain modularity clustering groups closely related entities; communities larger
+   than `max-cluster-size` are clustered again, giving a hierarchy (level 0 = broadest).
+6. **Community reports**: the LLM writes a title, summary, importance rating and findings per community
+   (deepest level first, so large communities can reuse their children's summaries).
+7. **Embeddings** for chunks and entities; everything is saved to `output/index.json`.
+
+### Querying
+
+- **Local search** = vector similarity + graph traversal: entities → neighbours/relationships →
+  community reports → original text, packed into data tables with ids that the answer cites.
+- **Global search** = map-reduce over community reports, which is what lets GraphRAG answer
+  "whole-document" questions that plain RAG cannot.
+
+### Design notes
+
+- **Spring Boot 4 / Java 21**: records for the data model, virtual threads for parallel LLM calls
+  (bounded by a semaphore, `graphrag.llm.concurrency`), `RestClient` for HTTP, Jackson 3 for JSON.
+- **One jar, two modes**: CLI when the first argument is `index`/`query`/`stats`, otherwise a web server.
+- **Provider-agnostic**: `LlmClient` interface; any OpenAI-compatible API (OpenAI, Azure, Ollama) works
+  by configuration. Retries with exponential backoff on 429/5xx.
+- **Disk cache** (`CachingLlmClient`, SHA-256 of model + prompt) makes re-indexing cheap and reproducible.
+- **Testable offline**: `FakeLlmClient` answers every prompt deterministically, so the full pipeline
+  (PDF → graph → communities → reports → all three searches) runs in `mvnw test` with no key.
+- The API key can be absent at startup (`@Lazy` LLM bean), so `stats` and the server start without it.
+- Microsoft GraphRAG (Python) uses Leiden clustering and also extracts "claims"; this implementation uses
+  Louvain (equivalent for a single datasheet) and leaves out claims.
+
+## Configuration
+
+All settings are in `src/main/resources/application.yml` (or override on the command line, e.g.
+`java -jar target\datasheet-graphrag-1.0.0.jar index --graphrag.llm.chat-model=gpt-4.1-mini`).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `graphrag.llm.chat-model` | `gpt-4.1` | Model for extraction, reports and answers |
+| `graphrag.llm.embedding-model` | `text-embedding-3-small` | Embedding model |
+| `graphrag.llm.concurrency` | `4` | Parallel LLM calls |
+| `graphrag.chunking.size-words` / `overlap-words` | `450` / `90` | Chunk size |
+| `graphrag.extraction.max-gleanings` | `1` | Extra extraction passes per chunk |
+| `graphrag.communities.max-cluster-size` | `10` | Split communities larger than this |
+| `graphrag.query.top-entities` | `10` | Entities used by local search |
+
+After changing models or extraction settings, delete `output\` (and `cache\` if you want fresh LLM calls)
+and run `index` again.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `No LLM API key configured` | Create `.env` (step 2) or set `OPENAI_API_KEY` |
+| `No index found ... Run the 'index' command first` | Run step 4 |
+| HTTP 401 | Wrong key; HTTP 429 `insufficient_quota` means billing is not set up |
+| `mvnw` cannot download Maven | Behind a proxy: use an installed Maven (`mvn clean package`) |

@@ -1,0 +1,86 @@
+
+-Goal-
+Given a text document from a fire alarm / life-safety product datasheet and a list of entity types, identify all entities of those types from the text and all relationships among the identified entities. The graph will be used to answer engineering questions about product compatibility, specifications, ratings, mounting and certifications.
+
+-Domain guidance-
+- Treat every SKU / part number (e.g. 4098-9714, 2098-9808) as its own entity, named exactly as the part number. Put the product name, colour and role in its description. Colour or regional variants (e.g. a black version or an "IND" suffix) are separate entities related to the base SKU.
+- Markdown tables are product selection charts: each row describes one SKU. Create relationships from the row's SKU to every product listed in its Compatibility column, and capture mounting requirements in the description.
+- Explicit incompatibilities (e.g. "NOT compatible with ...") must be relationships whose description starts with "NOT COMPATIBLE:".
+- Numeric ratings (voltages, currents, temperatures, sensitivities, spacing, humidity, AWG) must keep their exact values and units inside entity or relationship descriptions. Group ratings into SPECIFICATION entities named after what they measure (e.g. "OPERATING TEMPERATURE RANGE").
+- Standards (UL 268, NFPA 72, ULC-S529 ...) are STANDARD entities; agencies' listings/approvals (UL, ULC, CSFM, FM) are CERTIFICATION entities.
+- Referenced manuals and other datasheets (e.g. "574-709", "S4098-0025") are DOCUMENT entities.
+
+-Steps-
+1. Identify all entities. For each identified entity, extract the following information:
+- entity_name: Name of the entity, capitalized
+- entity_type: One of the following types: [{entity_types}]
+- entity_description: Comprehensive description of the entity's attributes and activities
+Format each entity as ("entity"<|><entity_name><|><entity_type><|><entity_description>)
+
+2. From the entities identified in step 1, identify all pairs of (source_entity, target_entity) that are *clearly related* to each other.
+For each pair of related entities, extract the following information:
+- source_entity: name of the source entity, as identified in step 1
+- target_entity: name of the target entity, as identified in step 1
+- relationship_description: explanation as to why you think the source entity and the target entity are related to each other
+- relationship_strength: a numeric score indicating strength of the relationship between the source entity and target entity
+ Format each relationship as ("relationship"<|><source_entity><|><target_entity><|><relationship_description><|><relationship_strength>)
+
+3. Return output in English as a single list of all the entities and relationships identified in steps 1 and 2. Use **##** as the list delimiter.
+
+4. When finished, output <|COMPLETE|>
+
+######################
+-Examples-
+######################
+Example 1:
+Entity_types: PRODUCT,ACCESSORY,CONTROL_UNIT,COMMUNICATION_PROTOCOL,SPECIFICATION,STANDARD
+Text:
+The 7000-1100 addressable heat detector reports temperature over the LoopNet protocol to Series 900 control panels. It is listed to UL 521 and operates from 32°F to 120°F. Mount it on the 7000-2200 base. The 7000-2210 relay base is NOT compatible with the Series 300 panel and requires a separate 24 VDC supply.
+
+| SKU | Description | Compatibility |
+| --- | --- | --- |
+| 7000-2900 | Remote LED indicator | Bases 7000-2200 and 7000-2210 |
+######################
+Output:
+("entity"<|>7000-1100<|>PRODUCT<|>Addressable heat detector that reports temperature over LoopNet; listed to UL 521; operating temperature 32°F to 120°F)
+##
+("entity"<|>LOOPNET<|>COMMUNICATION_PROTOCOL<|>Addressable communication protocol used by the 7000-1100 detector to report to Series 900 control panels)
+##
+("entity"<|>SERIES 900<|>CONTROL_UNIT<|>Control panel series that receives detector data over LoopNet)
+##
+("entity"<|>SERIES 300<|>CONTROL_UNIT<|>Control panel series that is not compatible with the 7000-2210 relay base)
+##
+("entity"<|>UL 521<|>STANDARD<|>Standard for heat detectors to which the 7000-1100 is listed)
+##
+("entity"<|>OPERATING TEMPERATURE RANGE<|>SPECIFICATION<|>The 7000-1100 heat detector operates from 32°F to 120°F)
+##
+("entity"<|>7000-2200<|>ACCESSORY<|>Detector base on which the 7000-1100 mounts; compatible with the 7000-2900 remote LED indicator)
+##
+("entity"<|>7000-2210<|>ACCESSORY<|>Relay base that requires a separate 24 VDC supply; not compatible with the Series 300 panel)
+##
+("entity"<|>7000-2900<|>ACCESSORY<|>Remote LED indicator compatible with bases 7000-2200 and 7000-2210)
+##
+("relationship"<|>7000-1100<|>LOOPNET<|>The 7000-1100 communicates its temperature readings over LoopNet<|>8)
+##
+("relationship"<|>LOOPNET<|>SERIES 900<|>Series 900 panels receive detector data over LoopNet<|>7)
+##
+("relationship"<|>7000-1100<|>UL 521<|>The 7000-1100 is listed to UL 521<|>8)
+##
+("relationship"<|>7000-1100<|>OPERATING TEMPERATURE RANGE<|>The 7000-1100 operating temperature range is 32°F to 120°F<|>7)
+##
+("relationship"<|>7000-1100<|>7000-2200<|>The 7000-1100 detector mounts on the 7000-2200 base<|>9)
+##
+("relationship"<|>7000-2210<|>SERIES 300<|>NOT COMPATIBLE: the 7000-2210 relay base cannot be used with the Series 300 panel<|>9)
+##
+("relationship"<|>7000-2900<|>7000-2200<|>The 7000-2900 remote LED indicator is compatible with the 7000-2200 base<|>8)
+##
+("relationship"<|>7000-2900<|>7000-2210<|>The 7000-2900 remote LED indicator is compatible with the 7000-2210 base<|>8)
+<|COMPLETE|>
+
+######################
+-Real Data-
+######################
+Entity_types: {entity_types}
+Text: {input_text}
+######################
+Output:

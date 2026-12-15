@@ -1,0 +1,7 @@
+target/
+output/
+cache/
+.env
+*.log
+.idea/
+*.iml

@@ -1,0 +1,126 @@
+package com.example.graphrag.llm;
+
+import java.net.http.HttpClient;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+import com.example.graphrag.config.GraphRagProperties;
+import com.example.graphrag.json.Json;
+
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Client for any OpenAI-compatible API: OpenAI, Azure OpenAI (v1 endpoint) or Ollama ({@code /v1}).
+ * Retries rate limits (429), server errors and network failures with exponential backoff.
+ */
+public class OpenAiCompatibleClient implements LlmClient {
+
+    private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
+
+    private final GraphRagProperties.Llm config;
+    private final RestClient http;
+
+    public OpenAiCompatibleClient(GraphRagProperties.Llm config) {
+        if (config.apiKey() == null || config.apiKey().isBlank() || config.apiKey().startsWith("<")) {
+            throw new IllegalStateException(
+                    "No LLM API key configured. Set OPENAI_API_KEY in .env or as an environment variable.");
+        }
+        this.config = config;
+        var requestFactory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(config.timeout()).build());
+        requestFactory.setReadTimeout(config.timeout());
+        String authValue = "Authorization".equalsIgnoreCase(config.authHeader())
+                ? "Bearer " + config.apiKey()
+                : config.apiKey();
+        this.http = RestClient.builder()
+                .baseUrl(config.baseUrl().replaceAll("/+$", ""))
+                .requestFactory(requestFactory)
+                .defaultHeader(config.authHeader(), authValue)
+                .build();
+    }
+
+    @Override
+    public String chat(List<ChatMessage> messages, boolean jsonMode) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", config.chatModel());
+        body.put("messages", messages);
+        body.put("temperature", config.temperature());
+        if (jsonMode) {
+            body.put("response_format", Map.of("type", "json_object"));
+        }
+        JsonNode response = post("/chat/completions", body);
+        return response.path("choices").path(0).path("message").path("content").asString("");
+    }
+
+    @Override
+    public List<float[]> embed(List<String> texts) {
+        JsonNode response = post("/embeddings", Map.of("model", config.embeddingModel(), "input", texts));
+        float[][] vectors = new float[texts.size()][];
+        for (JsonNode item : response.path("data")) {
+            JsonNode values = item.path("embedding");
+            float[] vector = new float[values.size()];
+            for (int i = 0; i < vector.length; i++) {
+                vector[i] = (float) values.get(i).asDouble();
+            }
+            vectors[item.path("index").asInt()] = vector;
+        }
+        return new ArrayList<>(List.of(vectors));
+    }
+
+    private JsonNode post(String path, Object body) {
+        String json = Json.MAPPER.writeValueAsString(body);
+        for (int attempt = 0; ; attempt++) {
+            try {
+                String response = http.post().uri(path)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(json)
+                        .retrieve()
+                        .body(String.class);
+                return Json.MAPPER.readTree(response);
+            } catch (RestClientResponseException e) {
+                if (!isRetryable(e.getStatusCode()) || attempt >= config.maxRetries()) {
+                    throw new LlmException("LLM call " + path + " failed: HTTP " + e.getStatusCode().value()
+                            + " " + e.getResponseBodyAsString(), e);
+                }
+                backoff(path, attempt, "HTTP " + e.getStatusCode().value());
+            } catch (ResourceAccessException e) {
+                if (attempt >= config.maxRetries()) {
+                    throw new LlmException("LLM call " + path + " failed: " + e.getMessage(), e);
+                }
+                backoff(path, attempt, e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private static boolean isRetryable(HttpStatusCode status) {
+        return status.value() == 429 || status.is5xxServerError();
+    }
+
+    private static void backoff(String path, int attempt, String reason) {
+        long delayMs = (long) Math.min(60_000, 1000 * Math.pow(2, attempt));
+        log.warn("LLM call {} failed ({}), retry {} in {} ms", path, reason, attempt + 1, delayMs);
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new LlmException("Interrupted while retrying " + path, ie);
+        }
+    }
+
+    public static class LlmException extends RuntimeException {
+        public LlmException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+}
