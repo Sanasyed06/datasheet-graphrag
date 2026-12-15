@@ -1,0 +1,24 @@
+# Free, local, no API key: run with  --spring.profiles.active=ollama
+# Needs Ollama (https://ollama.com) running, plus:
+#   ollama pull qwen2.5:7b
+#   ollama pull nomic-embed-text
+# and the environment variable OLLAMA_CONTEXT_LENGTH=16384 (restart Ollama after setting it).
+#
+# Tuned for a laptop CPU (~4 tokens/s): one call at a time, long timeout, capped reply length,
+# no gleaning pass, and smaller community-report inputs.
+graphrag:
+  llm:
+    base-url: ${OLLAMA_BASE_URL:http://localhost:11434/v1}
+    api-key: ollama  # Ollama ignores the key, but the client requires a value
+    chat-model: ${OLLAMA_CHAT_MODEL:qwen2.5:7b}
+    embedding-model: ${OLLAMA_EMBEDDING_MODEL:nomic-embed-text}
+    timeout: 1800s
+    max-retries: 1
+    concurrency: 1
+    max-output-tokens: 1500
+  extraction:
+    max-gleanings: 0
+  communities:
+    report-max-input-chars: 8000
+  query:
+    max-text-units: 5

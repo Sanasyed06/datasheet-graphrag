@@ -56,6 +56,9 @@ public class OpenAiCompatibleClient implements LlmClient {
         body.put("model", config.chatModel());
         body.put("messages", messages);
         body.put("temperature", config.temperature());
+        if (config.maxOutputTokens() > 0) {
+            body.put("max_tokens", config.maxOutputTokens());
+        }
         if (jsonMode) {
             body.put("response_format", Map.of("type", "json_object"));
         }

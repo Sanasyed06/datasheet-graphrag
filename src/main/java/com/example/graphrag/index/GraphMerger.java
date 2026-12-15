@@ -133,6 +133,11 @@ public class GraphMerger {
             return descriptions.getFirst();
         }
         List<String> sorted = descriptions.stream().sorted().toList();
+        String joined = String.join(" ", sorted);
+        if (joined.split("\\s+").length <= summaryMaxWords) {
+            // Already short enough: no need to spend an LLM call on it.
+            return joined;
+        }
         String list = sorted.stream().map(d -> "- " + d).collect(Collectors.joining("\n"));
         return llm.chat(Prompts.render(Prompts.SUMMARIZE_DESCRIPTIONS, Map.of(
                 "entity_name", name,

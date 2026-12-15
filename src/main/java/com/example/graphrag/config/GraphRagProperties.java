@@ -29,6 +29,8 @@ public record GraphRagProperties(
             @DefaultValue("gpt-4.1") String chatModel,
             @DefaultValue("text-embedding-3-small") String embeddingModel,
             @DefaultValue("0") double temperature,
+            /** Caps each reply, so a small local model that starts repeating itself stops early. 0 = no cap. */
+            @DefaultValue("4000") int maxOutputTokens,
             @DefaultValue("120s") Duration timeout,
             @DefaultValue("5") int maxRetries,
             @DefaultValue("4") int concurrency,

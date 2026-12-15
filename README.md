@@ -42,7 +42,8 @@ datasheet-graphrag/
 
 - **JDK 21 or newer** (`java -version`). Maven is *not* required; the wrapper downloads it.
 - An **OpenAI API key** (platform.openai.com → API keys; the account needs billing enabled).
-  Alternatives: Azure OpenAI, or a free local model through [Ollama](https://ollama.com) (see `.env.example`).
+  Alternatives: Azure OpenAI, or a **free local model through Ollama, with no key** (see
+  [Run for free with Ollama](#run-for-free-with-ollama-no-api-key)).
 
 ### 2. Configure the API key
 
@@ -126,6 +127,34 @@ curl: `curl -X POST localhost:8080/api/query -H "Content-Type: application/json"
 Open `output\graph.graphml` in [Gephi](https://gephi.org) or [yEd](https://www.yworks.com/products/yed),
 or import it into Neo4j (APOC `apoc.import.graphml`). Nodes carry `type`, `description` and `community`.
 
+## Run for free with Ollama (no API key)
+
+[Ollama](https://ollama.com) runs an open model on your own PC. All its settings are in
+`src/main/resources/application-ollama.yml`, switched on with `--spring.profiles.active=ollama`
+(no `.env` needed).
+
+1. Install Ollama from https://ollama.com/download. A llama icon appears in the system tray.
+2. Give it a context window large enough for the prompts, then quit Ollama from the tray and start it again:
+   ```powershell
+   setx OLLAMA_CONTEXT_LENGTH 16384
+   ```
+3. In a **new** terminal, download the models (one time, about 5 GB):
+   ```powershell
+   ollama pull qwen2.5:7b
+   ollama pull nomic-embed-text
+   ```
+4. Build (step 3 above), then index and ask with the `ollama` profile:
+   ```powershell
+   java -jar target\datasheet-graphrag-1.0.0.jar index --spring.profiles.active=ollama
+   java -jar target\datasheet-graphrag-1.0.0.jar query --spring.profiles.active=ollama "Which sensor bases support a supervised relay?"
+   ```
+
+On a laptop without a GPU a 7B model writes about 4 tokens per second, so indexing takes
+**1–2 hours** and each answer a few minutes. Replies are cached, so if indexing is interrupted,
+running it again continues where it stopped. For a faster but weaker run, use a 3B model:
+`ollama pull qwen2.5:3b`, then add `--graphrag.llm.chat-model=qwen2.5:3b` to both commands.
+Don't mix models: delete `output\` before re-indexing with a different model.
+
 ## How it works
 
 ### Indexing (`Indexer`)
@@ -176,6 +205,7 @@ All settings are in `src/main/resources/application.yml` (or override on the com
 | `graphrag.llm.chat-model` | `gpt-4.1` | Model for extraction, reports and answers |
 | `graphrag.llm.embedding-model` | `text-embedding-3-small` | Embedding model |
 | `graphrag.llm.concurrency` | `4` | Parallel LLM calls |
+| `graphrag.llm.max-output-tokens` | `4000` | Maximum length of each LLM reply |
 | `graphrag.chunking.size-words` / `overlap-words` | `450` / `90` | Chunk size |
 | `graphrag.extraction.max-gleanings` | `1` | Extra extraction passes per chunk |
 | `graphrag.communities.max-cluster-size` | `10` | Split communities larger than this |
