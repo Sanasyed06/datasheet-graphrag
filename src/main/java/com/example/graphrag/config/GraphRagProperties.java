@@ -31,6 +31,8 @@ public record GraphRagProperties(
             @DefaultValue("0") double temperature,
             /** Caps each reply, so a small local model that starts repeating itself stops early. 0 = no cap. */
             @DefaultValue("4000") int maxOutputTokens,
+            /** Optional "reasoning_effort" for thinking models (e.g. "low" for Gemini). Blank = not sent. */
+            String reasoningEffort,
             @DefaultValue("120s") Duration timeout,
             @DefaultValue("5") int maxRetries,
             @DefaultValue("4") int concurrency,

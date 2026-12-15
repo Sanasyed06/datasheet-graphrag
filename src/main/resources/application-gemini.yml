@@ -1,0 +1,17 @@
+# Free cloud model, fast on any PC: run with  --spring.profiles.active=gemini
+# Needs a free Gemini API key from https://aistudio.google.com/apikey, set as GEMINI_API_KEY
+# (environment variable, or a GEMINI_API_KEY=... line in .env).
+#
+# The free tier allows only a few requests per minute, so calls run two at a time and
+# rate-limit replies (HTTP 429) are retried with growing waits.
+graphrag:
+  llm:
+    base-url: https://generativelanguage.googleapis.com/v1beta/openai
+    api-key: ${GEMINI_API_KEY:}
+    auth-header: Authorization
+    chat-model: ${GEMINI_CHAT_MODEL:gemini-3.5-flash-lite}
+    embedding-model: ${GEMINI_EMBEDDING_MODEL:gemini-embedding-001}
+    reasoning-effort: low
+    max-output-tokens: 8000
+    concurrency: 2
+    max-retries: 8

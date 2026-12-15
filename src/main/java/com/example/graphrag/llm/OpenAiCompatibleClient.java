@@ -34,7 +34,8 @@ public class OpenAiCompatibleClient implements LlmClient {
     public OpenAiCompatibleClient(GraphRagProperties.Llm config) {
         if (config.apiKey() == null || config.apiKey().isBlank() || config.apiKey().startsWith("<")) {
             throw new IllegalStateException(
-                    "No LLM API key configured. Set OPENAI_API_KEY in .env or as an environment variable.");
+                    "No LLM API key configured. Set OPENAI_API_KEY (or GEMINI_API_KEY with the gemini profile)"
+                            + " in .env or as an environment variable.");
         }
         this.config = config;
         var requestFactory = new JdkClientHttpRequestFactory(
@@ -58,6 +59,9 @@ public class OpenAiCompatibleClient implements LlmClient {
         body.put("temperature", config.temperature());
         if (config.maxOutputTokens() > 0) {
             body.put("max_tokens", config.maxOutputTokens());
+        }
+        if (config.reasoningEffort() != null && !config.reasoningEffort().isBlank()) {
+            body.put("reasoning_effort", config.reasoningEffort());
         }
         if (jsonMode) {
             body.put("response_format", Map.of("type", "json_object"));

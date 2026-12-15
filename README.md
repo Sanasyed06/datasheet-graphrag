@@ -42,8 +42,9 @@ datasheet-graphrag/
 
 - **JDK 21 or newer** (`java -version`). Maven is *not* required; the wrapper downloads it.
 - An **OpenAI API key** (platform.openai.com → API keys; the account needs billing enabled).
-  Alternatives: Azure OpenAI, or a **free local model through Ollama, with no key** (see
-  [Run for free with Ollama](#run-for-free-with-ollama-no-api-key)).
+  Alternatives: Azure OpenAI, a **free Google Gemini key** (fast; see
+  [Run for free with Gemini](#run-for-free-with-gemini-fast)), or a **free local model through
+  Ollama, with no key** (slow; see [Run for free with Ollama](#run-for-free-with-ollama-no-api-key)).
 
 ### 2. Configure the API key
 
@@ -127,6 +128,29 @@ curl: `curl -X POST localhost:8080/api/query -H "Content-Type: application/json"
 Open `output\graph.graphml` in [Gephi](https://gephi.org) or [yEd](https://www.yworks.com/products/yed),
 or import it into Neo4j (APOC `apoc.import.graphml`). Nodes carry `type`, `description` and `community`.
 
+## Run for free with Gemini (fast)
+
+Google's Gemini API has a free tier and an OpenAI-compatible endpoint. The model runs in Google's
+cloud, so indexing takes a few minutes on any PC. Settings are in
+`src/main/resources/application-gemini.yml`, switched on with `--spring.profiles.active=gemini`.
+
+1. Open https://aistudio.google.com/apikey, sign in with a Google account, and click
+   **Create API key**. No credit card is needed.
+2. Give the key to the app, either in `.env` (one line: `GEMINI_API_KEY=your-key`) or for the current
+   terminal only:
+   ```powershell
+   $env:GEMINI_API_KEY = "your-key"
+   ```
+3. Build (step 3 above), then index and ask with the `gemini` profile:
+   ```powershell
+   java -jar target\datasheet-graphrag-1.0.0.jar index --spring.profiles.active=gemini
+   java -jar target\datasheet-graphrag-1.0.0.jar query --spring.profiles.active=gemini "Which sensor bases support a supervised relay?"
+   ```
+
+The free tier allows only a few requests per minute. When it's reached, the app waits and retries
+on its own, so you may see `retry ... in ... ms` lines. Google may use free-tier prompts to improve
+its products: fine for this public datasheet, not for confidential documents.
+
 ## Run for free with Ollama (no API key)
 
 [Ollama](https://ollama.com) runs an open model on your own PC. All its settings are in
@@ -150,7 +174,7 @@ or import it into Neo4j (APOC `apoc.import.graphml`). Nodes carry `type`, `descr
    ```
 
 On a laptop without a GPU a 7B model writes about 4 tokens per second, so indexing takes
-**1–2 hours** and each answer a few minutes. Replies are cached, so if indexing is interrupted,
+**1–2 hours or more** (much longer on a 2-core PC; use Gemini there) and each answer a few minutes. Replies are cached, so if indexing is interrupted,
 running it again continues where it stopped. For a faster but weaker run, use a 3B model:
 `ollama pull qwen2.5:3b`, then add `--graphrag.llm.chat-model=qwen2.5:3b` to both commands.
 Don't mix models: delete `output\` before re-indexing with a different model.
@@ -218,7 +242,7 @@ and run `index` again.
 
 | Problem | Fix |
 | --- | --- |
-| `No LLM API key configured` | Create `.env` (step 2) or set `OPENAI_API_KEY` |
+| `No LLM API key configured` | Create `.env` (step 2) or set `OPENAI_API_KEY` (`GEMINI_API_KEY` for the gemini profile) |
 | `No index found ... Run the 'index' command first` | Run step 4 |
 | HTTP 401 | Wrong key; HTTP 429 `insufficient_quota` means billing is not set up |
 | `mvnw` cannot download Maven | Behind a proxy: use an installed Maven (`mvn clean package`) |
