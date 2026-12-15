@@ -245,4 +245,5 @@ and run `index` again.
 | `No LLM API key configured` | Create `.env` (step 2) or set `OPENAI_API_KEY` (`GEMINI_API_KEY` for the gemini profile) |
 | `No index found ... Run the 'index' command first` | Run step 4 |
 | HTTP 401 | Wrong key; HTTP 429 `insufficient_quota` means billing is not set up |
+| Gemini HTTP 503 "model is overloaded" | Google's free servers are busy. Wait a few minutes and run `index` again (finished steps are cached), or switch model: `--graphrag.llm.chat-model=gemini-3.1-flash-lite` |
 | `mvnw` cannot download Maven | Behind a proxy: use an installed Maven (`mvn clean package`) |

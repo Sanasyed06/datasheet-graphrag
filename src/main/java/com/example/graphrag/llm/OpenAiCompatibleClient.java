@@ -100,7 +100,7 @@ public class OpenAiCompatibleClient implements LlmClient {
                     throw new LlmException("LLM call " + path + " failed: HTTP " + e.getStatusCode().value()
                             + " " + e.getResponseBodyAsString(), e);
                 }
-                backoff(path, attempt, "HTTP " + e.getStatusCode().value());
+                backoff(path, attempt, "HTTP " + e.getStatusCode().value() + errorMessage(e));
             } catch (ResourceAccessException e) {
                 if (attempt >= config.maxRetries()) {
                     throw new LlmException("LLM call " + path + " failed: " + e.getMessage(), e);
@@ -112,6 +112,23 @@ public class OpenAiCompatibleClient implements LlmClient {
 
     private static boolean isRetryable(HttpStatusCode status) {
         return status.value() == 429 || status.is5xxServerError();
+    }
+
+    /** The provider's error text (e.g. "The model is overloaded"), shortened, for retry log lines. */
+    private static String errorMessage(RestClientResponseException e) {
+        String message;
+        try {
+            JsonNode root = Json.MAPPER.readTree(e.getResponseBodyAsString());
+            JsonNode error = root.isArray() ? root.path(0).path("error") : root.path("error");
+            message = error.path("message").asString("");
+        } catch (RuntimeException notJson) {
+            message = e.getResponseBodyAsString();
+        }
+        message = message.replaceAll("\\s+", " ").strip();
+        if (message.length() > 120) {
+            message = message.substring(0, 120) + "...";
+        }
+        return message.isEmpty() ? "" : ": " + message;
     }
 
     private static void backoff(String path, int attempt, String reason) {
