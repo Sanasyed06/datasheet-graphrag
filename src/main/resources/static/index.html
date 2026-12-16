@@ -238,13 +238,16 @@
 
   function renderImages(images) {
     if (!images.length) return '';
-    const figures = images.map((i) => `
+    const figures = images.map((i) => {
+      const label = i.caption || `Datasheet page ${i.page}`;
+      return `
         <figure>
-          <img src="${escapeHtml(i.url.replace(/^\//, ''))}" alt="Datasheet page ${i.page}" loading="lazy">
-          <figcaption><b>Page ${i.page}</b><span>${escapeHtml(i.fileName)}</span></figcaption>
-        </figure>`).join('');
+          <img src="${escapeHtml(i.url.replace(/^\//, ''))}" alt="${escapeHtml(label)}" loading="lazy">
+          <figcaption><b>${escapeHtml(i.caption || 'Page ' + i.page)}</b><span>Page ${i.page} · ${escapeHtml(i.fileName)}</span></figcaption>
+        </figure>`;
+    }).join('');
     return `<section class="card"><h2 class="card-title">Figures from the datasheet
-        <span class="meta">Click a page to enlarge</span></h2><div class="images">${figures}</div></section>`;
+        <span class="meta">Click a figure to enlarge</span></h2><div class="images">${figures}</div></section>`;
   }
 
   async function ask(event) {

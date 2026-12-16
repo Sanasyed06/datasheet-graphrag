@@ -64,11 +64,15 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
                     }
                     out.println(result.answer());
                     if (!result.images().isEmpty()) {
-                        out.println("\nImages (datasheet pages showing what you asked about):");
+                        out.println("\nImages (the datasheet figures showing what you asked about):");
                         var index = store.require();
                         for (var image : result.images()) {
-                            out.println("  Page " + image.page() + " of " + image.fileName() + ": "
-                                    + pageRenderer.render(index, image.documentId(), image.page()).toAbsolutePath());
+                            var file = image.figure() > 0
+                                    ? pageRenderer.renderFigure(index, image.documentId(), image.page(), image.figure())
+                                    : pageRenderer.render(index, image.documentId(), image.page());
+                            String label = image.caption().isBlank() ? "Page " + image.page()
+                                    : image.caption() + " (page " + image.page() + ")";
+                            out.println("  " + label + ": " + file.toAbsolutePath());
                         }
                     }
                 }

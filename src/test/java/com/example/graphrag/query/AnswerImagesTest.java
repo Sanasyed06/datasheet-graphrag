@@ -45,7 +45,33 @@ class AnswerImagesTest {
                 "It uses terminals 1-6 [Data: Sources (0); Entities (5)].", 3);
 
         // Page 1 is cited but has no figures; page 3 has figures but not of the 4098-9792.
-        assertThat(images).containsExactly(new PageImage("0", "sheet.pdf", 2, "/api/pages/0/2.png"));
+        assertThat(images).containsExactly(new PageImage("0", "sheet.pdf", 2, 0, "", "/api/pages/0/2.png"));
+    }
+
+    @Test
+    void narrowsAPageToTheFigureOfTheAskedPart() {
+        AnswerImages.FigureLookup lookup = (doc, page) -> page == 2
+                ? List.of(new AnswerImages.FigureInfo(1, "Figure 2: 4098-9792 base wiring"),
+                        new AnswerImages.FigureInfo(2, "Figure 3: Mounting reference"))
+                : List.of();
+
+        List<PageImage> images = AnswerImages.select(index(WITH_FIGURES), "How is the 4098-9792 base wired?",
+                "It uses terminals 1-6 [Data: Sources (0); Entities (5)].", 3, lookup);
+
+        assertThat(images).containsExactly(new PageImage("0", "sheet.pdf", 2, 1, "Figure 2: 4098-9792 base wiring",
+                "/api/figures/0/2/1.png"));
+    }
+
+    @Test
+    void picksTheFigureWhoseCaptionMatchesTheQuestionWords() {
+        List<AnswerImages.FigureInfo> figures = List.of(
+                new AnswerImages.FigureInfo(1, "Figure 2: Remote red LED alarm indicator"),
+                new AnswerImages.FigureInfo(2, "Figure 3: Mounting reference"));
+
+        assertThat(AnswerImages.matchingFigures(figures, List.of(), List.of("mounting", "reference")))
+                .extracting(AnswerImages.FigureInfo::number).containsExactly(2);
+        assertThat(AnswerImages.matchingFigures(figures, List.of(), List.of("colour")))
+                .extracting(AnswerImages.FigureInfo::number).containsExactly(1, 2);
     }
 
     @Test

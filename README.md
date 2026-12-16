@@ -105,8 +105,8 @@ java -jar target\datasheet-graphrag-1.0.0.jar stats
 Answers cite their evidence, e.g. `[Data: Entities (3, 7); Relationships (12); Sources (2)]`.
 `--show-context` prints exactly what the LLM was given.
 
-After the answer, the CLI lists the datasheet pages it used that contain figures (see
-[Images in answers](#images-in-answers)), with the path of each page's PNG under `output\pages\`.
+After the answer, the CLI lists the datasheet figures it used (see
+[Images in answers](#images-in-answers)), with the path of each cropped PNG under `output\figures\`.
 
 ### 6. Run the web page and REST service (optional)
 
@@ -115,7 +115,7 @@ java -jar target\datasheet-graphrag-1.0.0.jar      # add --spring.profiles.activ
 ```
 
 Open http://localhost:8080: type a question, pick a mode, and the answer appears with the
-datasheet pages it used (click a page to enlarge it). A link like
+datasheet figures it used (click a figure to enlarge it). A link like
 `http://localhost:8080/?q=What+relay+does+the+4098-9780+base+use%3F&mode=local` asks that question on load.
 
 ```powershell
@@ -125,6 +125,7 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/query -ContentType 'app
 # Other endpoints
 Invoke-RestMethod http://localhost:8080/api/stats              # index summary
 Invoke-RestMethod http://localhost:8080/api/entities/4098-9780  # one node and its neighbours
+Start-Process http://localhost:8080/api/figures/0/3/2.png       # figure 2 of page 3 (cropped) as PNG
 Start-Process http://localhost:8080/api/pages/0/3.png           # page 3 of document 0 as PNG
 Invoke-RestMethod -Method Post http://localhost:8080/api/index  # re-index
 ```
@@ -214,12 +215,19 @@ When a question needs a picture, the answer also returns the datasheet pages tha
 2. The citations in the answer (`Sources`, `Entities`, `Relationships`, `Reports`) are traced back to
    their text chunks and pages. If the index has figure descriptions, only pages with figures are kept.
 3. If the question names a part number, only pages that mention it are kept. Of the rest, only
-   pages whose figures match the question about as well as the best page are kept; at most
-   `graphrag.query.max-images` (default 3) are returned.
+   pages whose figures match the question about as well as the best page are kept.
+4. **Only the figure you need, not the whole page**: each figure (the embedded picture plus its
+   "Figure N: ..." caption) is located in the PDF (`PdfFigureFinder`) and cropped out. On a page with
+   several figures, only those whose caption names the question's part number are kept, else those
+   whose caption matches the most question words. So "How tall is the 4098-9733?" returns only
+   "Figure 5: 4098-9733 heat sensor with base". Pages with no embedded pictures (tables and vector
+   drawings) are returned whole. At most `graphrag.query.max-images` (default 3) images are returned.
 
-The REST answer has an `images` list (`documentId`, `fileName`, `page`, `url`), and
-`GET /api/pages/{documentId}/{page}.png` renders that page from the PDF (cached in `output\pages\`).
-Without describe-images, the cited pages of visual questions are returned.
+The REST answer has an `images` list (`documentId`, `fileName`, `page`, `figure`, `caption`, `url`).
+`GET /api/figures/{documentId}/{page}/{figure}.png` returns one cropped figure (cached in
+`output\figures\`), and `GET /api/pages/{documentId}/{page}.png` a whole page (cached in `output\pages\`).
+No re-index is needed: figures are found from the PDF when first asked for.
+Without describe-images, the cited pages of visual questions are used.
 
 ## How it works
 
@@ -279,7 +287,7 @@ All settings are in `src/main/resources/application.yml` (or override on the com
 | `graphrag.extraction.max-gleanings` | `1` | Extra extraction passes per chunk |
 | `graphrag.communities.max-cluster-size` | `10` | Split communities larger than this |
 | `graphrag.query.top-entities` | `10` | Entities used by local search |
-| `graphrag.query.max-images` | `3` | Page images returned with an answer (`0` turns it off) |
+| `graphrag.query.max-images` | `3` | Figure/page images returned with an answer (`0` turns it off) |
 
 After changing models or extraction settings, delete `output\` (and `cache\` if you want fresh LLM calls)
 and run `index` again.

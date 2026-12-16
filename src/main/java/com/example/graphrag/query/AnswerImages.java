@@ -26,8 +26,32 @@ import com.example.graphrag.model.GraphIndex.TextUnit;
  */
 public final class AnswerImages {
 
-    /** A page to show; {@code url} is served by {@code GET /api/pages/{documentId}/{page}.png}. */
-    public record PageImage(String documentId, String fileName, int page, String url) {
+    /**
+     * An image to show: one figure of a page ({@code figure} ≥ 1, served by
+     * {@code GET /api/figures/{documentId}/{page}/{figure}.png}) or, when the page has no separate figures,
+     * the whole page ({@code figure} = 0, served by {@code GET /api/pages/{documentId}/{page}.png}).
+     */
+    public record PageImage(String documentId, String fileName, int page, int figure, String caption, String url) {
+
+        static PageImage fullPage(String documentId, String fileName, int page) {
+            return new PageImage(documentId, fileName, page, 0, "",
+                    "/api/pages/" + documentId + "/" + page + ".png");
+        }
+
+        static PageImage figure(String documentId, String fileName, int page, int figure, String caption) {
+            return new PageImage(documentId, fileName, page, figure, caption,
+                    "/api/figures/" + documentId + "/" + page + "/" + figure + ".png");
+        }
+    }
+
+    /** A figure found on a page: its number on that page and its caption. */
+    public record FigureInfo(int number, String caption) {
+    }
+
+    /** Lists the figures of a page; an empty list means "show the whole page". */
+    @FunctionalInterface
+    public interface FigureLookup {
+        List<FigureInfo> figures(String documentId, int page);
     }
 
     private static final Pattern CITATION =
@@ -58,6 +82,16 @@ public final class AnswerImages {
     }
 
     public static List<PageImage> select(GraphIndex index, String question, String answer, int max) {
+        return select(index, question, answer, max, (documentId, page) -> List.of());
+    }
+
+    /**
+     * Like {@link #select(GraphIndex, String, String, int)}, but each chosen page is narrowed to the figures
+     * the question is about: figures whose caption names the question's part number, else those whose caption
+     * matches the most question words, else all figures of the page.
+     */
+    public static List<PageImage> select(GraphIndex index, String question, String answer, int max,
+            FigureLookup figureLookup) {
         if (answer == null || max <= 0 || !needsImage(question)) {
             return List.of();
         }
@@ -130,14 +164,41 @@ public final class AnswerImages {
                 .sorted(Map.Entry.<Page, Integer>comparingByValue().reversed()
                         .thenComparing(e -> e.getKey().documentId())
                         .thenComparingInt(e -> e.getKey().number()))
-                .limit(max)
-                .map(e -> {
+                .flatMap(e -> {
                     Page p = e.getKey();
                     SourceDocument doc = documents.get(p.documentId());
-                    return new PageImage(p.documentId(), doc == null ? "" : doc.fileName(), p.number(),
-                            "/api/pages/" + p.documentId() + "/" + p.number() + ".png");
+                    String fileName = doc == null ? "" : doc.fileName();
+                    List<FigureInfo> figures = matchingFigures(figureLookup.figures(p.documentId(), p.number()),
+                            parts, words);
+                    if (figures.isEmpty()) {
+                        return java.util.stream.Stream.of(PageImage.fullPage(p.documentId(), fileName, p.number()));
+                    }
+                    return figures.stream()
+                            .map(f -> PageImage.figure(p.documentId(), fileName, p.number(), f.number(), f.caption()));
                 })
+                .limit(max)
                 .toList();
+    }
+
+    /** The figures of a page that the question is about. */
+    static List<FigureInfo> matchingFigures(List<FigureInfo> figures, List<String> parts, List<String> words) {
+        if (figures == null || figures.size() <= 1) {
+            return figures == null ? List.of() : figures;
+        }
+        List<FigureInfo> withPart = figures.stream()
+                .filter(f -> parts.stream().anyMatch(f.caption().toLowerCase(Locale.ROOT)::contains))
+                .toList();
+        if (!withPart.isEmpty()) {
+            return withPart;
+        }
+        Map<FigureInfo, Long> matches = new LinkedHashMap<>();
+        figures.forEach(f -> matches.put(f,
+                words.stream().filter(f.caption().toLowerCase(Locale.ROOT)::contains).count()));
+        long best = matches.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        if (best == 0) {
+            return figures;
+        }
+        return matches.entrySet().stream().filter(e -> e.getValue() == best).map(Map.Entry::getKey).toList();
     }
 
     /** Text unit id → how often the answer points to it, directly or through entities, edges and reports. */

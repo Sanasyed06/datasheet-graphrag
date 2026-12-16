@@ -60,7 +60,7 @@ public class GraphRagController {
         return queryService.ask(request.question(), SearchMode.parse(request.mode()), request.responseType());
     }
 
-    /** A rendered PDF page, used to show the figures behind an answer. */
+    /** A rendered PDF page, shown when the page has no separate figures. */
     @GetMapping("/pages/{documentId}/{page}.png")
     public ResponseEntity<byte[]> page(@PathVariable String documentId, @PathVariable int page) throws IOException {
         Path image;
@@ -69,6 +69,23 @@ public class GraphRagController {
         } catch (IllegalArgumentException unknownPage) {
             return ResponseEntity.notFound().build();
         }
+        return png(image);
+    }
+
+    /** One figure (picture and caption) cropped from a PDF page, used to show the figure behind an answer. */
+    @GetMapping("/figures/{documentId}/{page}/{figure}.png")
+    public ResponseEntity<byte[]> figure(@PathVariable String documentId, @PathVariable int page,
+            @PathVariable int figure) throws IOException {
+        Path image;
+        try {
+            image = pageRenderer.renderFigure(store.require(), documentId, page, figure);
+        } catch (IllegalArgumentException unknownFigure) {
+            return ResponseEntity.notFound().build();
+        }
+        return png(image);
+    }
+
+    private static ResponseEntity<byte[]> png(Path image) throws IOException {
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)))

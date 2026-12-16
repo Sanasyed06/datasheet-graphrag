@@ -108,5 +108,9 @@ class GraphRagPipelineTest {
         byte[] png = controller.page("0", 2).getBody();
         assertThat(png).startsWith(0x89, 'P', 'N', 'G');
         assertThat(controller.page("0", 99).getStatusCode().value()).isEqualTo(404);
+        byte[] figure = controller.figure("0", 3, 2).getBody();
+        assertThat(figure).startsWith(0x89, 'P', 'N', 'G');
+        assertThat(figure.length).isLessThan(png.length);
+        assertThat(controller.figure("0", 4, 1).getStatusCode().value()).isEqualTo(404);
     }
 }
