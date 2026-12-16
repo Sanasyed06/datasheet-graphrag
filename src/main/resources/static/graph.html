@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knowledge Graph · Gulf Marvel</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+<style>
+  :root {
+    --navy: #0b3d7a; --night: #081a33; --red: #d21f2b; --ink: #101c2e; --steel: #5b6878;
+    --line: #dce2e8; --concrete: #edf0f3; --r: 4px;
+    --head: 'Archivo', 'Arial Narrow', sans-serif; --body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; font: 14px/1.5 var(--body); color: var(--ink); background: var(--concrete); }
+  .topbar { background: var(--night); color: #fff; border-bottom: 3px solid var(--red); }
+  .topbar .wrap { display: flex; align-items: center; gap: 14px; padding: 10px 20px; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
+  .brand img { width: 40px; height: 40px; object-fit: cover; border-radius: var(--r); }
+  .brand strong { font: 700 16px/1.1 var(--head); display: block; letter-spacing: .02em; }
+  .brand span { font-size: 12px; color: #9cc3f0; }
+  .spacer { flex: 1; }
+  .nav { color: #c9d2dc; font-size: 13px; text-decoration: none; border: 1px solid rgba(255,255,255,.25);
+    padding: 6px 12px; border-radius: var(--r); }
+  .nav:hover { background: rgba(255,255,255,.08); color: #fff; }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 360px; min-height: 0; }
+  #graph { background: #fff; border-right: 1px solid var(--line); min-height: 400px; position: relative; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--steel); }
+  aside { overflow-y: auto; padding: 16px 18px; background: #fafbfc; }
+  h2 { font: 700 15px/1.2 var(--head); text-transform: uppercase; letter-spacing: .04em; color: var(--navy);
+    margin: 18px 0 8px; }
+  h2:first-child { margin-top: 0; }
+  .help { font-size: 13px; color: var(--steel); margin: 0 0 6px; }
+  input, select { width: 100%; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 12px; background: #fff; border: 1px solid var(--line);
+    display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .stats b { color: var(--navy); }
+  #details .name { font: 700 18px/1.2 var(--head); }
+  #details .type { font-size: 12px; color: var(--steel); text-transform: uppercase; letter-spacing: .05em; }
+  #details p { margin: 6px 0 10px; }
+  #details ul { list-style: none; padding: 0; margin: 0; }
+  #details li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  #details li a { font-weight: 600; color: var(--navy); cursor: pointer; text-decoration: none; }
+  #details li a:hover { text-decoration: underline; }
+  .community { background: #fff; border-left: 3px solid var(--red); padding: 8px 10px; font-size: 13px; margin: 8px 0; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } #graph { height: 60vh; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="logo.png" alt="Gulf Marvel">
+      <div><strong>GULF MARVEL</strong><span>Knowledge Graph</span></div>
+    </a>
+    <div class="spacer"></div>
+    <a class="nav" href="./">← Ask a question</a>
+  </div>
+</header>
+
+<main>
+  <div id="graph"><div id="status">Loading the knowledge graph…</div></div>
+  <aside>
+    <h2>What you are looking at</h2>
+    <p class="help">Each <b>dot</b> is an entity the AI found in the datasheet (a product, part number,
+      specification…). Each <b>line</b> is a relationship between two entities; hover it to read it.
+      Bigger dots have more connections. Colours show the <b>communities</b> (groups of closely
+      connected entities) or the entity types.</p>
+    <div class="chips stats" id="stats"></div>
+
+    <h2>Find an entity</h2>
+    <div class="row"><input id="search" list="names" placeholder="e.g. 4098-9780"><datalist id="names"></datalist></div>
+    <div class="row">
+      <select id="colorBy"><option value="community">Colour by community</option><option value="type">Colour by type</option></select>
+    </div>
+    <div class="row"><select id="filter"><option value="">Show all communities</option></select></div>
+    <div class="chips" id="legend"></div>
+
+    <h2>Selected</h2>
+    <div id="details"><p class="help">Click a dot to see its description, community and relationships.</p></div>
+  </aside>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+      ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const PALETTE = ['#0b3d7a', '#d21f2b', '#1f8a70', '#e8a33d', '#6a4c93', '#2a9df4', '#c2185b', '#5b6878',
+    '#7cb342', '#ff7043', '#00838f', '#8d6e63', '#3949ab', '#f06292', '#9e9d24', '#26a69a'];
+
+  let data, network, nodes, edges, colorOf = {};
+  const byName = new Map();
+
+  async function load() {
+    if (!window.vis) {
+      $('status').textContent = 'Could not load the graph library (vis-network) from unpkg.com. Check the internet connection.';
+      return;
+    }
+    const res = await fetch('api/graph');
+    data = await res.json();
+    if (!res.ok) { $('status').textContent = data.error || 'No index yet. Run the index command first.'; return; }
+
+    data.nodes.forEach((n) => byName.set(n.name, n));
+    const top = data.communities.filter((c) => c.level === Math.min(...data.communities.map((x) => x.level)));
+    $('stats').innerHTML = `<span class="chip"><b>${data.nodes.length}</b> entities</span>
+        <span class="chip"><b>${data.edges.length}</b> relationships</span>
+        <span class="chip"><b>${data.communities.length}</b> communities</span>`;
+    $('names').innerHTML = data.nodes.map((n) => `<option value="${esc(n.name)}">`).join('');
+    $('filter').innerHTML += top.map((c) => `<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');
+
+    nodes = new vis.DataSet(data.nodes.map((n) => ({
+      id: n.name, label: n.name, value: n.degree + 1,
+      title: `${n.name} (${n.type})\n${n.description || ''}`.slice(0, 400),
+    })));
+    edges = new vis.DataSet(data.edges.map((e) => ({
+      id: e.id, from: e.source, to: e.target, title: e.description, value: e.weight,
+    })));
+    network = new vis.Network($('graph'), {nodes, edges}, {
+      nodes: {shape: 'dot', scaling: {min: 6, max: 40, label: {enabled: true, min: 11, max: 22}},
+        font: {face: 'IBM Plex Sans', color: '#101c2e', strokeWidth: 3, strokeColor: '#fff'}, borderWidth: 1},
+      edges: {color: {color: '#b9c3ce', highlight: '#d21f2b', hover: '#0b3d7a'}, smooth: {type: 'continuous'},
+        scaling: {min: 1, max: 4}},
+      physics: {solver: 'forceAtlas2Based', forceAtlas2Based: {gravitationalConstant: -60, springLength: 90},
+        stabilization: {iterations: 250}},
+      interaction: {hover: true, tooltipDelay: 120, navigationButtons: true, keyboard: true},
+    });
+    // vis-network lays out the graph while it is created, so focus after it has been drawn.
+    network.on('click', (p) => p.nodes.length ? select(p.nodes[0]) : clearSelection());
+    recolor();
+    const focus = new URLSearchParams(location.search).get('focus');
+    if (focus && byName.has(focus.toUpperCase())) setTimeout(() => select(focus.toUpperCase()), 600);
+  }
+
+  function recolor() {
+    const mode = $('colorBy').value;
+    const keys = [...new Set(data.nodes.map((n) => mode === 'type' ? n.type : n.community || '-'))];
+    colorOf = Object.fromEntries(keys.map((k, i) => [k, PALETTE[i % PALETTE.length]]));
+    const title = (k) => mode === 'type' ? k : (data.communities.find((c) => c.id === k)?.title || 'No community');
+    nodes.update(data.nodes.map((n) => {
+      const c = colorOf[mode === 'type' ? n.type : n.community || '-'];
+      return {id: n.name, color: {background: c, border: '#ffffff', highlight: {background: c, border: '#101c2e'}}};
+    }));
+    $('legend').innerHTML = keys.map((k) =>
+        `<span class="chip"><span class="dot" style="background:${colorOf[k]}"></span>${esc(title(k))}</span>`).join('');
+  }
+
+  function applyFilter() {
+    const id = $('filter').value;
+    nodes.update(data.nodes.map((n) => ({id: n.name, hidden: !!id && n.community !== id})));
+    network.fit({animation: true});
+  }
+
+  function select(name) {
+    const n = byName.get(name);
+    if (!n) return;
+    network.selectNodes([name]);
+    network.focus(name, {scale: 1.2, animation: true});
+    const rels = data.edges.filter((e) => e.source === name || e.target === name)
+        .sort((a, b) => b.weight - a.weight);
+    const community = data.communities.find((c) => c.id === n.community);
+    $('details').innerHTML = `
+      <div class="name">${esc(n.name)}</div>
+      <div class="type">${esc(n.type)} · ${n.degree} connections</div>
+      <p>${esc(n.description)}</p>
+      ${community ? `<div class="community"><b>Community:</b> ${esc(community.title)}<br>${esc(community.summary)}</div>` : ''}
+      <h2>Relationships (${rels.length})</h2>
+      <ul>${rels.map((e) => {
+        const other = e.source === name ? e.target : e.source;
+        return `<li>${e.source === name ? '→' : '←'} <a data-name="${esc(other)}">${esc(other)}</a><br>${esc(e.description)}</li>`;
+      }).join('')}</ul>`;
+    $('details').querySelectorAll('a[data-name]').forEach((a) => a.addEventListener('click', () => select(a.dataset.name)));
+  }
+
+  function clearSelection() {
+    $('details').innerHTML = '<p class="help">Click a dot to see its description, community and relationships.</p>';
+  }
+
+  $('colorBy').addEventListener('change', recolor);
+  $('filter').addEventListener('change', applyFilter);
+  $('search').addEventListener('change', (e) => select(e.target.value.trim().toUpperCase()));
+  load().catch(() => { $('status').textContent = 'Server not reachable.'; });
+</script>
+</body>
+</html>

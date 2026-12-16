@@ -118,6 +118,12 @@ Open http://localhost:8080: type a question, pick a mode, and the answer appears
 datasheet figures it used (click a figure to enlarge it). A link like
 `http://localhost:8080/?q=What+relay+does+the+4098-9780+base+use%3F&mode=local` asks that question on load.
 
+The **Knowledge graph** link (http://localhost:8080/graph.html) draws the graph itself: every entity
+as a dot (bigger = more connections), every relationship as a line (hover to read it), coloured by
+community or by type. Click a dot to see its description, its community summary and its
+relationships; `graph.html?focus=4098-9780` opens on one entity. The drawing library (vis-network)
+is loaded from unpkg.com, so this page needs internet access.
+
 ```powershell
 # Ask a question
 Invoke-RestMethod -Method Post http://localhost:8080/api/query -ContentType 'application/json' `
@@ -125,6 +131,7 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/query -ContentType 'app
 # Other endpoints
 Invoke-RestMethod http://localhost:8080/api/stats              # index summary
 Invoke-RestMethod http://localhost:8080/api/entities/4098-9780  # one node and its neighbours
+Invoke-RestMethod http://localhost:8080/api/graph               # all nodes, edges and communities
 Start-Process http://localhost:8080/api/figures/0/3/2.png       # figure 2 of page 3 (cropped) as PNG
 Start-Process http://localhost:8080/api/pages/0/3.png           # page 3 of document 0 as PNG
 Invoke-RestMethod -Method Post http://localhost:8080/api/index  # re-index

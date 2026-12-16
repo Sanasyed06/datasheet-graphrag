@@ -42,6 +42,21 @@ public class GraphRagController {
                              List<String> relatedTo) {
     }
 
+    /** The knowledge graph for the graph page: entities as nodes, relationships as edges (no embeddings). */
+    public record GraphView(List<Node> nodes, List<Edge> edges, List<CommunityView> communities) {
+
+        public record Node(String id, String name, String type, String description, int degree,
+                           String community) {
+        }
+
+        public record Edge(String id, String source, String target, String description, double weight) {
+        }
+
+        public record CommunityView(String id, int level, String parentId, String title, String summary,
+                                    List<String> entityIds) {
+        }
+    }
+
     private final QueryService queryService;
     private final Indexer indexer;
     private final IndexStore store;
@@ -114,6 +129,35 @@ public class GraphRagController {
                                 .map(r -> (r.source().equals(key) ? r.target() : r.source()) + ": " + r.description())
                                 .toList())))
                 .orElse(ResponseEntity.notFound().build());
+    }
+
+    /** The whole knowledge graph, drawn by {@code graph.html}. Each node carries its top-level community. */
+    @GetMapping("/graph")
+    public GraphView graph() {
+        GraphIndex index = store.require();
+        Map<String, String> titles = index.reports().stream()
+                .collect(Collectors.toMap(GraphIndex.CommunityReport::communityId,
+                        GraphIndex.CommunityReport::title, (a, b) -> a));
+        Map<String, String> summaries = index.reports().stream()
+                .collect(Collectors.toMap(GraphIndex.CommunityReport::communityId,
+                        GraphIndex.CommunityReport::summary, (a, b) -> a));
+        int topLevel = index.communities().stream().mapToInt(GraphIndex.Community::level).min().orElse(0);
+        Map<String, String> topCommunity = new LinkedHashMap<>();
+        index.communities().stream().filter(c -> c.level() == topLevel)
+                .forEach(c -> c.entityIds().forEach(id -> topCommunity.putIfAbsent(id, c.id())));
+        return new GraphView(
+                index.entities().stream()
+                        .map(e -> new GraphView.Node(e.id(), e.name(), e.type(), e.description(), e.degree(),
+                                topCommunity.get(e.id())))
+                        .toList(),
+                index.relationships().stream()
+                        .map(r -> new GraphView.Edge(r.id(), r.source(), r.target(), r.description(), r.weight()))
+                        .toList(),
+                index.communities().stream()
+                        .map(c -> new GraphView.CommunityView(c.id(), c.level(), c.parentId(),
+                                titles.getOrDefault(c.id(), "Community " + c.id()),
+                                summaries.getOrDefault(c.id(), ""), c.entityIds()))
+                        .toList());
     }
 
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})

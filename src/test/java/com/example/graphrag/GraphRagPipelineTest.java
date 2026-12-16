@@ -112,5 +112,11 @@ class GraphRagPipelineTest {
         assertThat(figure).startsWith(0x89, 'P', 'N', 'G');
         assertThat(figure.length).isLessThan(png.length);
         assertThat(controller.figure("0", 4, 1).getStatusCode().value()).isEqualTo(404);
+
+        // The graph page gets every entity and relationship, each entity tagged with its community.
+        var graph = controller.graph();
+        assertThat(graph.nodes()).hasSameSizeAs(index.entities());
+        assertThat(graph.edges()).hasSameSizeAs(index.relationships());
+        assertThat(graph.nodes()).anyMatch(n -> n.community() != null);
     }
 }
