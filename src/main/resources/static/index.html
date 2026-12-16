@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datasheet GraphRAG</title>
+<style>
+  :root { --accent: #b3261e; --border: #d9d9de; --muted: #5f6368; --bg: #f6f7f9; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #202124; background: var(--bg); }
+  header { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  main { max-width: 980px; margin: 0 auto; padding: 24px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=text] { flex: 1 1 420px; padding: 10px 12px; font: inherit; border: 1px solid var(--border); border-radius: 8px; }
+  select, button { padding: 10px 14px; font: inherit; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
+  button { background: var(--accent); border-color: var(--accent); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  .examples { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .examples a { color: var(--accent); cursor: pointer; margin-right: 12px; text-decoration: none; }
+  .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; margin-top: 20px; }
+  .answer h2, .answer h3, .answer h4, .answer h5 { margin: 14px 0 6px; font-size: 16px; }
+  .answer p { margin: 8px 0; }
+  .answer ul { margin: 6px 0; padding-left: 22px; }
+  .cite { color: var(--muted); font-size: 12px; background: var(--bg); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+  .error { color: var(--accent); }
+  .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
+  figure { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
+  figure img { width: 100%; display: block; cursor: zoom-in; }
+  figcaption { padding: 6px 10px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
+  .muted { color: var(--muted); font-size: 13px; }
+  #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }
+  #viewer img { max-width: 100%; max-height: 100%; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Datasheet GraphRAG</h1>
+  <p id="stats">Loading index…</p>
+</header>
+<main>
+  <form id="ask">
+    <input type="text" id="question" placeholder="Ask about the datasheet, e.g. How is the 4098-9792 base wired?" required>
+    <select id="mode" title="Search mode">
+      <option value="local">Local (specific)</option>
+      <option value="global">Global (whole document)</option>
+      <option value="basic">Basic RAG</option>
+    </select>
+    <button type="submit" id="submit">Ask</button>
+  </form>
+  <div class="examples">Try:
+    <a data-q="Which sensor bases support a supervised relay?">supervised relay bases</a>
+    <a data-q="What does the 4098-9792 base look like and how is it wired?">4098-9792 wiring</a>
+    <a data-q="What are the dimensions of the sensor bases?">dimensions</a>
+  </div>
+  <div id="result"></div>
+</main>
+<div id="viewer"><img alt=""></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) =>
+      ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  // Small Markdown subset: headings, bold, bullet lists, paragraphs, and [Data: ...] citations.
+  function renderMarkdown(md) {
+    const inline = (s) => escapeHtml(s)
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\[Data:[^\]]*\]/g, (m) => `<span class="cite">${m}</span>`);
+    let html = '', list = false;
+    for (const raw of md.split(/\r?\n/)) {
+      const line = raw.trim();
+      const bullet = line.match(/^[-*]\s+(.*)/);
+      if (list && !bullet) { html += '</ul>'; list = false; }
+      if (!line) continue;
+      const heading = line.match(/^(#{1,4})\s+(.*)/);
+      if (heading) {
+        const level = heading[1].length + 1;
+        html += `<h${level}>${inline(heading[2])}</h${level}>`;
+      } else if (bullet) {
+        if (!list) { html += '<ul>'; list = true; }
+        html += `<li>${inline(bullet[1])}</li>`;
+      } else {
+        html += `<p>${inline(line)}</p>`;
+      }
+    }
+    return html + (list ? '</ul>' : '');
+  }
+
+  async function loadStats() {
+    try {
+      const res = await fetch('api/stats');
+      const s = await res.json();
+      $('stats').textContent = res.ok
+          ? `${s.documents.join(', ')} · ${s.entities} entities · ${s.relationships} relationships · ${s.communities} communities`
+          : (s.error || 'No index yet. Run the index command first.');
+    } catch {
+      $('stats').textContent = 'Server not reachable.';
+    }
+  }
+
+  function renderImages(images) {
+    if (!images.length) return '';
+    const figures = images.map((i) => `
+        <figure>
+          <img src="${escapeHtml(i.url.replace(/^\//, ''))}" alt="Page ${i.page}" loading="lazy">
+          <figcaption>Page ${i.page} · ${escapeHtml(i.fileName)}</figcaption>
+        </figure>`).join('');
+    return `<div class="card"><strong>Figures from the datasheet</strong><div class="images">${figures}</div></div>`;
+  }
+
+  async function ask(event) {
+    event.preventDefault();
+    const question = $('question').value.trim();
+    if (!question) return;
+    $('submit').disabled = true;
+    $('result').innerHTML = '<div class="card muted">Thinking… (this can take a minute)</div>';
+    try {
+      const res = await fetch('api/query', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question, mode: $('mode').value})
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      $('result').innerHTML = `<div class="card answer">${renderMarkdown(data.answer || '')}</div>`
+          + renderImages(data.images || []);
+    } catch (e) {
+      $('result').innerHTML = `<div class="card error">${escapeHtml(e.message)}</div>`;
+    } finally {
+      $('submit').disabled = false;
+    }
+  }
+
+  $('ask').addEventListener('submit', ask);
+  document.querySelectorAll('.examples a').forEach((a) =>
+      a.addEventListener('click', () => { $('question').value = a.dataset.q; $('ask').requestSubmit(); }));
+  $('result').addEventListener('click', (e) => {
+    if (e.target.tagName === 'IMG') {
+      $('viewer').querySelector('img').src = e.target.src;
+      $('viewer').style.display = 'flex';
+    }
+  });
+  $('viewer').addEventListener('click', () => { $('viewer').style.display = 'none'; });
+  loadStats();
+</script>
+</body>
+</html>

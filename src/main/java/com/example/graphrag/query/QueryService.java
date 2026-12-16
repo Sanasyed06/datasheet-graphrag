@@ -33,10 +33,12 @@ public class QueryService {
         GraphIndex index = store.require();
         String format = responseType == null || responseType.isBlank()
                 ? properties.query().responseType() : responseType;
-        return switch (mode) {
+        QueryResult result = switch (mode) {
             case LOCAL -> local.search(index, question, format);
             case GLOBAL -> global.search(index, question, format);
             case BASIC -> basic.search(index, question, format);
         };
+        return result.withImages(AnswerImages.select(index, question, result.answer(),
+                properties.query().maxImages()));
     }
 }

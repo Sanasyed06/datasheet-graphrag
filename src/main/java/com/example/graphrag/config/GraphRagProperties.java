@@ -78,6 +78,8 @@ public record GraphRagProperties(
             @DefaultValue("10") int basicTopK,
             @DefaultValue("2") int globalMaxLevel,
             @DefaultValue("12000") int globalBatchChars,
+            /** Maximum number of page images returned with an answer (0 = none). */
+            @DefaultValue("3") int maxImages,
             @DefaultValue("Multiple paragraphs") String responseType) {
     }
 }

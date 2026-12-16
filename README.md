@@ -105,11 +105,17 @@ java -jar target\datasheet-graphrag-1.0.0.jar stats
 Answers cite their evidence, e.g. `[Data: Entities (3, 7); Relationships (12); Sources (2)]`.
 `--show-context` prints exactly what the LLM was given.
 
-### 6. Run as a REST service (optional)
+After the answer, the CLI lists the datasheet pages it used that contain figures (see
+[Images in answers](#images-in-answers)), with the path of each page's PNG under `output\pages\`.
+
+### 6. Run the web page and REST service (optional)
 
 ```powershell
-java -jar target\datasheet-graphrag-1.0.0.jar
+java -jar target\datasheet-graphrag-1.0.0.jar      # add --spring.profiles.active=gemini for Gemini
 ```
+
+Open http://localhost:8080: type a question, pick a mode, and the answer appears with the
+datasheet pages it used (click a page to enlarge it).
 
 ```powershell
 # Ask a question
@@ -118,6 +124,7 @@ Invoke-RestMethod -Method Post http://localhost:8080/api/query -ContentType 'app
 # Other endpoints
 Invoke-RestMethod http://localhost:8080/api/stats              # index summary
 Invoke-RestMethod http://localhost:8080/api/entities/4098-9780  # one node and its neighbours
+Start-Process http://localhost:8080/api/pages/0/3.png           # page 3 of document 0 as PNG
 Invoke-RestMethod -Method Post http://localhost:8080/api/index  # re-index
 ```
 
@@ -195,6 +202,21 @@ vision model to describe its figures: part numbers, terminals, connections and d
 It costs one extra LLM call per page (6 for this datasheet). After turning it on, run `index` again;
 example question: `query "How is a remote LED wired to the 4098-9792 base?"`.
 
+### Images in answers
+
+Every answer also returns the source pages it relied on, so you can see the actual photo or
+drawing (`AnswerImages`):
+
+1. The citations in the answer (`Sources`, `Entities`, `Relationships`, `Reports`) are traced back to
+   their text chunks and pages.
+2. If the index has figure descriptions, only pages with figures are kept.
+3. Pages whose figure description mentions words from the question (e.g. a part number) rank first;
+   at most `graphrag.query.max-images` (default 3) are returned.
+
+The REST answer has an `images` list (`documentId`, `fileName`, `page`, `url`), and
+`GET /api/pages/{documentId}/{page}.png` renders that page from the PDF (cached in `output\pages\`).
+Without describe-images, all cited pages are returned.
+
 ## How it works
 
 ### Indexing (`Indexer`)
@@ -253,6 +275,7 @@ All settings are in `src/main/resources/application.yml` (or override on the com
 | `graphrag.extraction.max-gleanings` | `1` | Extra extraction passes per chunk |
 | `graphrag.communities.max-cluster-size` | `10` | Split communities larger than this |
 | `graphrag.query.top-entities` | `10` | Entities used by local search |
+| `graphrag.query.max-images` | `3` | Page images returned with an answer (`0` turns it off) |
 
 After changing models or extraction settings, delete `output\` (and `cache\` if you want fresh LLM calls)
 and run `index` again.

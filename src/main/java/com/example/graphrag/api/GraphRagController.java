@@ -1,5 +1,9 @@
 package com.example.graphrag.api;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -7,7 +11,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +29,7 @@ import com.example.graphrag.query.QueryResult;
 import com.example.graphrag.query.QueryService;
 import com.example.graphrag.query.SearchMode;
 import com.example.graphrag.store.IndexStore;
+import com.example.graphrag.store.PageRenderer;
 
 @RestController
 @RequestMapping("/api")
@@ -38,16 +45,34 @@ public class GraphRagController {
     private final QueryService queryService;
     private final Indexer indexer;
     private final IndexStore store;
+    private final PageRenderer pageRenderer;
 
-    public GraphRagController(QueryService queryService, Indexer indexer, IndexStore store) {
+    public GraphRagController(QueryService queryService, Indexer indexer, IndexStore store,
+            PageRenderer pageRenderer) {
         this.queryService = queryService;
         this.indexer = indexer;
         this.store = store;
+        this.pageRenderer = pageRenderer;
     }
 
     @PostMapping("/query")
     public QueryResult query(@RequestBody QueryRequest request) {
         return queryService.ask(request.question(), SearchMode.parse(request.mode()), request.responseType());
+    }
+
+    /** A rendered PDF page, used to show the figures behind an answer. */
+    @GetMapping("/pages/{documentId}/{page}.png")
+    public ResponseEntity<byte[]> page(@PathVariable String documentId, @PathVariable int page) throws IOException {
+        Path image;
+        try {
+            image = pageRenderer.render(store.require(), documentId, page);
+        } catch (IllegalArgumentException unknownPage) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)))
+                .body(Files.readAllBytes(image));
     }
 
     @PostMapping("/index")

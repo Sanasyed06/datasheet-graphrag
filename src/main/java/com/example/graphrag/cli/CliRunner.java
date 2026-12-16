@@ -17,6 +17,7 @@ import com.example.graphrag.query.QueryResult;
 import com.example.graphrag.query.QueryService;
 import com.example.graphrag.query.SearchMode;
 import com.example.graphrag.store.IndexStore;
+import com.example.graphrag.store.PageRenderer;
 
 /**
  * Command-line mode:
@@ -35,12 +36,14 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
     private final Indexer indexer;
     private final QueryService queryService;
     private final IndexStore store;
+    private final PageRenderer pageRenderer;
     private int exitCode;
 
-    public CliRunner(Indexer indexer, QueryService queryService, IndexStore store) {
+    public CliRunner(Indexer indexer, QueryService queryService, IndexStore store, PageRenderer pageRenderer) {
         this.indexer = indexer;
         this.queryService = queryService;
         this.store = store;
+        this.pageRenderer = pageRenderer;
     }
 
     @Override
@@ -60,6 +63,14 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
                         out.println("=== Context (" + mode + ") ===\n" + result.context() + "\n=== Answer ===");
                     }
                     out.println(result.answer());
+                    if (!result.images().isEmpty()) {
+                        out.println("\nImages (pages with figures used in this answer):");
+                        var index = store.require();
+                        for (var image : result.images()) {
+                            out.println("  Page " + image.page() + " of " + image.fileName() + ": "
+                                    + pageRenderer.render(index, image.documentId(), image.page()).toAbsolutePath());
+                        }
+                    }
                 }
                 default -> {
                     System.err.println("Unknown command. Use one of: " + COMMANDS);

@@ -103,5 +103,10 @@ class GraphRagPipelineTest {
         GraphIndex reloaded = store.require();
         assertThat(reloaded.entities()).hasSameSizeAs(index.entities());
         assertThat(controller.entity("4098-9714").getBody().relatedTo()).isNotEmpty();
+
+        // Page images for answers are rendered from the source PDF; unknown pages are 404.
+        byte[] png = controller.page("0", 2).getBody();
+        assertThat(png).startsWith(0x89, 'P', 'N', 'G');
+        assertThat(controller.page("0", 99).getStatusCode().value()).isEqualTo(404);
     }
 }
