@@ -8,6 +8,9 @@
   :root { --accent: #b3261e; --border: #d9d9de; --muted: #5f6368; --bg: #f6f7f9; }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #202124; background: var(--bg); }
+  /* Company logo as a faint watermark behind the page content. */
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: url("logo.png") center 60% / min(460px, 70vw) no-repeat; opacity: .08; }
   header { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; }
   header h1 { margin: 0; font-size: 18px; }
   header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
@@ -19,7 +22,7 @@
   button:disabled { opacity: .6; cursor: wait; }
   .examples { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
   .examples a { color: var(--accent); cursor: pointer; margin-right: 12px; text-decoration: none; }
-  .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; margin-top: 20px; }
+  .card { background: rgba(255,255,255,.9); border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; margin-top: 20px; }
   .answer h2, .answer h3, .answer h4, .answer h5 { margin: 14px 0 6px; font-size: 16px; }
   .answer p { margin: 8px 0; }
   .answer ul { margin: 6px 0; padding-left: 22px; }
