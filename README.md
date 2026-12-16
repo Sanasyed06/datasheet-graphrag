@@ -201,7 +201,7 @@ vision model to describe its figures: part numbers, terminals, connections and d
   `--graphrag.ingest.describe-images=true --graphrag.llm.vision-model=llava`.
 
 It costs one extra LLM call per page (6 for this datasheet). After turning it on, run `index` again;
-example question: `query "How is a remote LED wired to the 4098-9792 base?"`.
+example question: `query "What are the dimensions of the 4098-9733 heat sensor with base?"`.
 
 ### Images in answers
 
