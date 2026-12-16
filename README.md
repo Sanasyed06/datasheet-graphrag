@@ -205,18 +205,21 @@ example question: `query "What are the dimensions of the 4098-9733 heat sensor w
 
 ### Images in answers
 
-Every answer also returns the source pages it relied on, so you can see the actual photo or
-drawing (`AnswerImages`):
+When a question needs a picture, the answer also returns the datasheet pages that show it
+(`AnswerImages`):
 
-1. The citations in the answer (`Sources`, `Entities`, `Relationships`, `Reports`) are traced back to
-   their text chunks and pages.
-2. If the index has figure descriptions, only pages with figures are kept.
-3. Pages whose figure description mentions words from the question (e.g. a part number) rank first;
-   at most `graphrag.query.max-images` (default 3) are returned.
+1. **Only visual questions get images**: questions about appearance, photos, diagrams, drawings,
+   dimensions, wiring or mounting ("What does the 2098-9808 look like?", "What are the dimensions of
+   the 4098-9733?"). Questions about ratings or compatibility get none.
+2. The citations in the answer (`Sources`, `Entities`, `Relationships`, `Reports`) are traced back to
+   their text chunks and pages. If the index has figure descriptions, only pages with figures are kept.
+3. If the question names a part number, only pages that mention it are kept. Of the rest, only
+   pages whose figures match the question about as well as the best page are kept; at most
+   `graphrag.query.max-images` (default 3) are returned.
 
 The REST answer has an `images` list (`documentId`, `fileName`, `page`, `url`), and
 `GET /api/pages/{documentId}/{page}.png` renders that page from the PDF (cached in `output\pages\`).
-Without describe-images, all cited pages are returned.
+Without describe-images, the cited pages of visual questions are returned.
 
 ## How it works
 

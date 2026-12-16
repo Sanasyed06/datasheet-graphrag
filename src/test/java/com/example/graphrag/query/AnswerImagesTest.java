@@ -40,18 +40,31 @@ class AnswerImagesTest {
     }
 
     @Test
-    void returnsCitedPagesWithFiguresRankedByQuestionMatch() {
+    void returnsOnlyThePageWhoseFigureShowsTheAskedPart() {
         List<PageImage> images = AnswerImages.select(index(WITH_FIGURES), "How is the 4098-9792 base wired?",
                 "It uses terminals 1-6 [Data: Sources (0); Entities (5)].", 3);
 
-        // Page 1 is cited but has no figures; page 2's figure mentions the part number in the question.
-        assertThat(images).extracting(PageImage::page).containsExactly(2, 3);
-        assertThat(images.getFirst()).isEqualTo(new PageImage("0", "sheet.pdf", 2, "/api/pages/0/2.png"));
+        // Page 1 is cited but has no figures; page 3 has figures but not of the 4098-9792.
+        assertThat(images).containsExactly(new PageImage("0", "sheet.pdf", 2, "/api/pages/0/2.png"));
     }
 
     @Test
-    void returnsAllCitedPagesWhenTheIndexHasNoFigureDescriptions() {
-        List<PageImage> images = AnswerImages.select(index("[Page 1]\nx\n[Page 2]\ny\n"), "question",
+    void returnsTheBestMatchingFigurePageForVisualQuestionsWithoutPartNumbers() {
+        List<PageImage> images = AnswerImages.select(index(WITH_FIGURES), "What does the sensor head look like?",
+                "[Data: Sources (0); Entities (5)]", 3);
+
+        assertThat(images).extracting(PageImage::page).containsExactly(3);
+    }
+
+    @Test
+    void returnsNothingForQuestionsThatDoNotNeedAPicture() {
+        assertThat(AnswerImages.select(index(WITH_FIGURES), "Which relay does the 4098-9792 base use?",
+                "[Data: Sources (0); Entities (5)]", 3)).isEmpty();
+    }
+
+    @Test
+    void returnsCitedPagesWhenTheIndexHasNoFigureDescriptions() {
+        List<PageImage> images = AnswerImages.select(index("[Page 1]\nx\n[Page 2]\ny\n"), "Show the wiring diagram",
                 "Answer [Data: Sources (0)]", 1);
 
         assertThat(images).extracting(PageImage::page).containsExactly(1);
@@ -59,7 +72,7 @@ class AnswerImagesTest {
 
     @Test
     void returnsNothingWithoutCitationsOrWhenDisabled() {
-        assertThat(AnswerImages.select(index(WITH_FIGURES), "q", "No citations here.", 3)).isEmpty();
-        assertThat(AnswerImages.select(index(WITH_FIGURES), "q", "[Data: Sources (0)]", 0)).isEmpty();
+        assertThat(AnswerImages.select(index("[Page 1]\nx\n"), "Show the diagram", "No citations here.", 3)).isEmpty();
+        assertThat(AnswerImages.select(index(WITH_FIGURES), "Show the diagram", "[Data: Sources (0)]", 0)).isEmpty();
     }
 }

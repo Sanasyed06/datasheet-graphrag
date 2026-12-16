@@ -19,9 +19,10 @@ import com.example.graphrag.model.GraphIndex.SourceDocument;
 import com.example.graphrag.model.GraphIndex.TextUnit;
 
 /**
- * Picks the PDF pages to show next to an answer: the pages behind the answer's citations
- * ({@code [Data: Sources (2); Entities (5)]}...), keeping only pages with figures when the index has
- * figure descriptions, and ranking pages whose figures mention words of the question first.
+ * Picks the PDF pages to show next to an answer, but only when the question needs a picture (appearance,
+ * diagrams, dimensions, wiring, mounting). Candidates are the pages behind the answer's citations
+ * ({@code [Data: Sources (2); Entities (5)]}...), keeping only pages with figures when the index has figure
+ * descriptions. If the question names a part number, only pages whose figures show that part are kept.
  */
 public final class AnswerImages {
 
@@ -34,16 +35,30 @@ public final class AnswerImages {
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     private static final Pattern FIGURES = Pattern.compile("\\[Figures on page (\\d+)]\\n(.*?)(?=\\n\\[Page \\d+]|\\z)",
             Pattern.DOTALL);
+    private static final Pattern PAGE_SECTION = Pattern.compile("(?m)^\\[Page (\\d+)]$(.*?)(?=^\\[Page \\d+]$|\\z)",
+            Pattern.DOTALL);
     private static final Pattern WORD = Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]*");
+    private static final Pattern PART_NUMBER = Pattern.compile("\\d{3,}-\\d{3,}");
+    /** Questions that ask for something visual; other questions get no images. */
+    private static final Pattern NEEDS_IMAGE = Pattern.compile("(?i)\\b(look|looks|looking|appear|appears|appearance"
+            + "|picture|pictures|photo|photos|image|images|diagram|diagrams|drawing|drawings|figure|figures|show|shown"
+            + "|illustrat\\w*|dimension|dimensions|how big|how tall|how wide|height|width|diameter|thickness"
+            + "|wiring|wired|mount|mounts|mounted|mounting|shape)\\b");
     private static final java.util.Set<String> STOP_WORDS = java.util.Set.of("what", "which", "does", "this",
             "that", "with", "from", "have", "show", "look", "like", "about", "there", "their", "when", "where",
-            "tell", "into", "they", "them", "these", "those", "many", "much");
+            "tell", "into", "they", "them", "these", "those", "many", "much", "dimensions", "dimension", "picture",
+            "image", "diagram", "drawing", "figure", "looks");
 
     private AnswerImages() {
     }
 
+    /** True when the question asks about something that is best answered with a picture. */
+    public static boolean needsImage(String question) {
+        return question != null && NEEDS_IMAGE.matcher(question).find();
+    }
+
     public static List<PageImage> select(GraphIndex index, String question, String answer, int max) {
-        if (answer == null || max <= 0) {
+        if (answer == null || max <= 0 || !needsImage(question)) {
             return List.of();
         }
         Map<String, Integer> unitScores = citedTextUnits(index, answer);
@@ -60,19 +75,55 @@ public final class AnswerImages {
             }
         });
 
-        Map<String, Map<Integer, String>> figures = new HashMap<>();
-        documents.values().forEach(d -> figures.put(d.id(), figureDescriptions(d.text())));
-        List<String> questionWords = keywords(question);
+        Map<Page, String> figurePages = new HashMap<>();
+        Map<Page, String> pageTexts = new HashMap<>();
+        documents.values().forEach(d -> {
+            figureDescriptions(d.text())
+                    .forEach((page, text) -> figurePages.put(new Page(d.id(), page), text.toLowerCase(Locale.ROOT)));
+            pageTexts(d.text()).forEach((page, text) -> pageTexts.put(new Page(d.id(), page), text.toLowerCase(Locale.ROOT)));
+        });
+        java.util.Set<String> docsWithFigures = figurePages.keySet().stream().map(Page::documentId)
+                .collect(Collectors.toSet());
+
+        Map<Page, Integer> candidates = new HashMap<>();
+        pageScores.forEach((page, score) -> {
+            if (!docsWithFigures.contains(page.documentId()) || figurePages.containsKey(page)) {
+                candidates.put(page, score);
+            }
+        });
+        if (candidates.isEmpty()) {
+            // The answer's sources have no figures; fall back to any page whose figures match the question.
+            figurePages.keySet().forEach(page -> candidates.put(page, 0));
+        }
+
+        List<String> parts = keywords(question).stream().filter(w -> PART_NUMBER.matcher(w).matches()).toList();
+        List<String> words = keywords(question).stream().filter(w -> !parts.contains(w)).toList();
+        // A part number counts for a page when the page (its text or figures) mentions it.
+        boolean anyPartShown = candidates.keySet().stream()
+                .anyMatch(p -> parts.stream().anyMatch(pageTexts.getOrDefault(p, "")::contains));
+
+        Map<Page, Integer> relevance = new HashMap<>();
+        candidates.keySet().forEach(page -> {
+            String pageText = pageTexts.getOrDefault(page, "");
+            String figureText = figurePages.getOrDefault(page, "");
+            long partMatches = parts.stream().filter(pageText::contains).count();
+            long wordMatches = words.stream().filter(figureText::contains).count();
+            if (!anyPartShown || partMatches > 0) {
+                relevance.put(page, 5 * (int) partMatches + 2 * (int) wordMatches);
+            }
+        });
+        int best = relevance.values().stream().mapToInt(Integer::intValue).max().orElse(0);
 
         Map<Page, Integer> ranked = new LinkedHashMap<>();
-        pageScores.forEach((page, score) -> {
-            Map<Integer, String> docFigures = figures.getOrDefault(page.documentId(), Map.of());
-            if (!docFigures.isEmpty() && !docFigures.containsKey(page.number())) {
-                return; // the index knows this page has no figures
+        relevance.forEach((page, rel) -> {
+            int score = candidates.get(page);
+            if (score == 0 && rel == 0) {
+                return; // fallback page unrelated to the question
             }
-            String figureText = docFigures.getOrDefault(page.number(), "").toLowerCase(Locale.ROOT);
-            long overlap = questionWords.stream().filter(figureText::contains).count();
-            ranked.put(page, score + 2 * (int) overlap);
+            if (best > 0 && rel * 2 < best) {
+                return; // another page matches the question much better
+            }
+            ranked.put(page, score + rel);
         });
 
         return ranked.entrySet().stream()
@@ -127,6 +178,18 @@ public final class AnswerImages {
         if (unitIds != null) {
             unitIds.forEach(id -> scores.merge(id, 1, Integer::sum));
         }
+    }
+
+    /** Page number → that page's text (including its figure descriptions), split on {@code [Page N]} markers. */
+    static Map<Integer, String> pageTexts(String documentText) {
+        Map<Integer, String> result = new HashMap<>();
+        if (documentText != null) {
+            Matcher m = PAGE_SECTION.matcher(documentText);
+            while (m.find()) {
+                result.put(Integer.parseInt(m.group(1)), m.group(2));
+            }
+        }
+        return result;
     }
 
     /** Page number → figure description, parsed from the {@code [Figures on page N]} blocks. */

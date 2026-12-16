@@ -64,7 +64,7 @@ public class CliRunner implements ApplicationRunner, ExitCodeGenerator {
                     }
                     out.println(result.answer());
                     if (!result.images().isEmpty()) {
-                        out.println("\nImages (pages with figures used in this answer):");
+                        out.println("\nImages (datasheet pages showing what you asked about):");
                         var index = store.require();
                         for (var image : result.images()) {
                             out.println("  Page " + image.page() + " of " + image.fileName() + ": "
