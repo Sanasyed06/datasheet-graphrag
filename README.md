@@ -115,7 +115,8 @@ java -jar target\datasheet-graphrag-1.0.0.jar      # add --spring.profiles.activ
 ```
 
 Open http://localhost:8080: type a question, pick a mode, and the answer appears with the
-datasheet pages it used (click a page to enlarge it).
+datasheet pages it used (click a page to enlarge it). A link like
+`http://localhost:8080/?q=What+relay+does+the+4098-9780+base+use%3F&mode=local` asks that question on load.
 
 ```powershell
 # Ask a question

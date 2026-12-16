@@ -3,63 +3,193 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Datasheet GraphRAG</title>
+<title>Datasheet Assistant · Gulf Marvel</title>
+<link rel="icon" href="logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-  :root { --accent: #b3261e; --border: #d9d9de; --muted: #5f6368; --bg: #f6f7f9; }
+  /* Brand tokens from gulfmarvel.com */
+  :root {
+    --navy: #0b3d7a; --navy-2: #12519c; --night: #081a33; --night-2: #0d2647;
+    --red: #d21f2b; --red-2: #b0141f; --ink: #101c2e; --steel: #5b6878;
+    --line: #dce2e8; --concrete: #edf0f3; --r: 4px;
+    --head: 'Archivo', 'Arial Narrow', sans-serif;
+    --body: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+    --shadow: 0 1px 2px rgba(8, 26, 51, .06), 0 8px 24px rgba(8, 26, 51, .08);
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #202124; background: var(--bg); }
-  /* Company logo as a faint watermark behind the page content. */
+  html, body { min-height: 100%; }
+  body { margin: 0; display: flex; flex-direction: column; min-height: 100vh;
+    font: 15px/1.6 var(--body); color: var(--ink); background: var(--concrete); }
+  /* Company logo as a faint watermark behind the content. */
   body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background: url("logo.png") center 60% / min(460px, 70vw) no-repeat; opacity: .08; }
-  header { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; }
-  header h1 { margin: 0; font-size: 18px; }
-  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-  main { max-width: 980px; margin: 0 auto; padding: 24px; }
-  form { display: flex; gap: 8px; flex-wrap: wrap; }
-  input[type=text] { flex: 1 1 420px; padding: 10px 12px; font: inherit; border: 1px solid var(--border); border-radius: 8px; }
-  select, button { padding: 10px 14px; font: inherit; border-radius: 8px; border: 1px solid var(--border); background: #fff; }
-  button { background: var(--accent); border-color: var(--accent); color: #fff; cursor: pointer; }
-  button:disabled { opacity: .6; cursor: wait; }
-  .examples { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-  .examples a { color: var(--accent); cursor: pointer; margin-right: 12px; text-decoration: none; }
-  .card { background: rgba(255,255,255,.9); border: 1px solid var(--border); border-radius: 10px; padding: 18px 22px; margin-top: 20px; }
-  .answer h2, .answer h3, .answer h4, .answer h5 { margin: 14px 0 6px; font-size: 16px; }
+    background: url("logo.png") center 70% / min(420px, 60vw) no-repeat; opacity: .06; }
+  h1, h2, h3, h4, h5 { font-family: var(--head); letter-spacing: -.01em; }
+  a { color: var(--navy); }
+
+  /* Top bar */
+  .topbar { background: var(--night); color: #fff; border-bottom: 3px solid var(--red); }
+  .topbar .wrap { display: flex; align-items: center; gap: 14px; padding: 12px 24px; }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
+  .brand img { width: 44px; height: 44px; object-fit: cover; border-radius: var(--r); }
+  .brand strong { font: 700 17px/1.1 var(--head); display: block; letter-spacing: .02em; }
+  .brand span { font-size: 12px; color: #9cc3f0; }
+  .topbar .spacer { flex: 1; }
+  .topbar .site { color: #c9d2dc; font-size: 13px; text-decoration: none; border: 1px solid rgba(255,255,255,.25);
+    padding: 6px 12px; border-radius: var(--r); }
+  .topbar .site:hover { background: rgba(255,255,255,.08); color: #fff; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; width: 100%; }
+
+  /* Hero with search */
+  .hero { background: linear-gradient(135deg, var(--night-2) 0%, var(--navy) 60%, var(--navy-2) 100%); color: #fff;
+    padding: 44px 24px 84px; }
+  .eyebrow { font: 600 12px var(--head); letter-spacing: .14em; text-transform: uppercase; color: #9cc3f0; }
+  .hero h1 { margin: 8px 0 10px; font-size: clamp(26px, 4vw, 38px); line-height: 1.15; font-weight: 800; }
+  .hero p { margin: 0; max-width: 680px; color: #d6e2f1; }
+  .stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.1);
+    border: 1px solid rgba(255,255,255,.18); color: #e8eef7; }
+  .chip b { color: #fff; font-weight: 600; }
+  .chip.warn { background: rgba(210,31,43,.25); border-color: rgba(210,31,43,.6); }
+
+  main { flex: 1; padding: 0 24px 40px; }
+  .search { background: #fff; border-radius: var(--r); box-shadow: var(--shadow); padding: 20px; margin-top: -56px;
+    border-top: 3px solid var(--red); }
+  form { display: flex; gap: 10px; flex-wrap: wrap; }
+  .field { flex: 1 1 260px; position: relative; }
+  .field svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--steel); }
+  input[type=text] { width: 100%; padding: 13px 14px 13px 42px; font: inherit; color: var(--ink);
+    border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
+  input[type=text]:focus { outline: 2px solid rgba(18,81,156,.35); border-color: var(--navy-2); }
+  .btn { padding: 12px 22px; font: 600 15px var(--head); letter-spacing: .02em; border: 0; border-radius: var(--r);
+    background: var(--red); color: #fff; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+  .btn:hover { background: var(--red-2); }
+  .btn:disabled { opacity: .65; cursor: wait; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .modes { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+  .modes label { cursor: pointer; }
+  .modes input { position: absolute; opacity: 0; pointer-events: none; }
+  .modes span { display: block; padding: 7px 14px; font-size: 13px; color: var(--steel); border-right: 1px solid var(--line); }
+  .modes label:last-child span { border-right: 0; }
+  .modes input:checked + span { background: var(--navy); color: #fff; }
+  .modes input:focus-visible + span { outline: 2px solid var(--navy-2); outline-offset: -2px; }
+  .examples { font-size: 13px; color: var(--steel); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .examples button { font: inherit; font-size: 12px; background: var(--concrete); color: var(--navy); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+  .examples button:hover { border-color: var(--navy-2); background: #e8eef7; }
+
+  /* Results */
+  .card { background: rgba(255,255,255,.96); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--shadow);
+    padding: 22px 26px; margin-top: 22px; }
+  .card-title { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font: 700 13px var(--head);
+    letter-spacing: .1em; text-transform: uppercase; color: var(--navy); }
+  .card-title::before { content: ""; width: 4px; height: 16px; background: var(--red); border-radius: 2px; }
+  .card-title .meta { margin-left: auto; font: 500 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--steel); }
+  .answer h2, .answer h3, .answer h4, .answer h5 { margin: 18px 0 6px; font-size: 17px; color: var(--night-2); }
+  .answer > :first-child { margin-top: 0; }
   .answer p { margin: 8px 0; }
   .answer ul { margin: 6px 0; padding-left: 22px; }
-  .cite { color: var(--muted); font-size: 12px; background: var(--bg); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
-  .error { color: var(--accent); }
-  .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 8px; }
-  figure { margin: 0; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; }
-  figure img { width: 100%; display: block; cursor: zoom-in; }
-  figcaption { padding: 6px 10px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); }
-  .muted { color: var(--muted); font-size: 13px; }
-  #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: none; align-items: center; justify-content: center; padding: 20px; cursor: zoom-out; }
-  #viewer img { max-width: 100%; max-height: 100%; background: #fff; }
+  .answer li { margin: 3px 0; }
+  .answer li::marker { color: var(--red); }
+  .cite { color: var(--steel); font-size: 11px; background: var(--concrete); border: 1px solid var(--line); border-radius: 3px;
+    padding: 0 5px; white-space: nowrap; }
+  .error { border-left: 4px solid var(--red); color: var(--red-2); }
+  .loading { display: flex; align-items: center; gap: 12px; color: var(--steel); }
+  .spinner { width: 20px; height: 20px; border: 3px solid var(--line); border-top-color: var(--red); border-radius: 50%;
+    animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .images { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  figure { margin: 0; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: #fff;
+    transition: box-shadow .15s, transform .15s; }
+  figure:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
+  figure img { width: 100%; display: block; cursor: zoom-in; border-bottom: 1px solid var(--line); }
+  figcaption { padding: 8px 12px; font-size: 13px; color: var(--steel); display: flex; justify-content: space-between; gap: 8px; }
+  figcaption b { color: var(--navy); font-family: var(--head); white-space: nowrap; }
+  figcaption span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { text-align: center; color: var(--steel); padding: 36px 20px; }
+  .empty h2 { margin: 0 0 6px; font-size: 18px; color: var(--night-2); }
+
+  footer { background: var(--night); color: #9fb0c6; font-size: 12px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 24px; }
+  footer a { color: #c9d2dc; }
+
+  #viewer { position: fixed; inset: 0; background: rgba(8,26,51,.88); display: none; align-items: center; justify-content: center;
+    padding: 24px; cursor: zoom-out; z-index: 10; }
+  #viewer img { max-width: 100%; max-height: 100%; background: #fff; border-radius: var(--r); box-shadow: 0 20px 60px rgba(0,0,0,.4); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Datasheet GraphRAG</h1>
-  <p id="stats">Loading index…</p>
-</header>
-<main>
-  <form id="ask">
-    <input type="text" id="question" placeholder="Ask about the datasheet, e.g. How is the 4098-9792 base wired?" required>
-    <select id="mode" title="Search mode">
-      <option value="local">Local (specific)</option>
-      <option value="global">Global (whole document)</option>
-      <option value="basic">Basic RAG</option>
-    </select>
-    <button type="submit" id="submit">Ask</button>
-  </form>
-  <div class="examples">Try:
-    <a data-q="Which sensor bases support a supervised relay?">supervised relay bases</a>
-    <a data-q="What does the 4098-9792 base look like and how is it wired?">4098-9792 wiring</a>
-    <a data-q="What are the dimensions of the sensor bases?">dimensions</a>
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <img src="logo.png" alt="Gulf Marvel">
+      <div><strong>GULF MARVEL</strong><span>Datasheet Assistant</span></div>
+    </a>
+    <div class="spacer"></div>
+    <a class="site" href="https://gulfmarvel.com" target="_blank" rel="noopener">gulfmarvel.com ↗</a>
   </div>
-  <div id="result"></div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Fire &amp; life safety · Product knowledge</div>
+    <h1>Ask the product datasheet</h1>
+    <p>Get answers about part numbers, compatibility, ratings and wiring, with the source pages and figures they came from.</p>
+    <div class="stats" id="stats"><span class="chip">Loading index…</span></div>
+  </div>
+</section>
+
+<main>
+  <div class="wrap">
+    <section class="search">
+      <form id="ask">
+        <div class="field">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input type="text" id="question" placeholder="e.g. How is a remote LED wired to the 4098-9792 base?"
+                 aria-label="Question" required>
+        </div>
+        <button type="submit" class="btn" id="submit">Ask</button>
+      </form>
+      <div class="row">
+        <div class="modes" role="radiogroup" aria-label="Search mode">
+          <label title="Specific questions: a part number, rating or compatibility">
+            <input type="radio" name="mode" value="local" checked><span>Specific</span></label>
+          <label title="Broad questions about the whole datasheet">
+            <input type="radio" name="mode" value="global"><span>Whole document</span></label>
+          <label title="Classic RAG over text chunks">
+            <input type="radio" name="mode" value="basic"><span>Basic</span></label>
+        </div>
+        <div class="examples">Try:
+          <button type="button" data-q="Which sensor bases support a supervised relay, and which relay does each need?">Supervised relay bases</button>
+          <button type="button" data-q="How is a remote LED wired to the 4098-9792 base?">4098-9792 wiring</button>
+          <button type="button" data-q="What are the heat sensor temperature thresholds?">Heat thresholds</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="result">
+      <div class="card empty">
+        <h2>Ask a question to get started</h2>
+        <div>Answers cite the datasheet, and pages with figures are shown under the answer.</div>
+      </div>
+    </div>
+  </div>
 </main>
+
+<footer>
+  <div class="wrap">
+    <span>© Rawabi &amp; Gulf Marvel · Fire and life safety systems</span>
+    <span>Answers are generated by AI from the datasheet. Check critical values against the source page.</span>
+  </div>
+</footer>
+
 <div id="viewer"><img alt=""></div>
+
 <script>
   const $ = (id) => document.getElementById(id);
 
@@ -91,15 +221,18 @@
     return html + (list ? '</ul>' : '');
   }
 
+  const chip = (label, value) => `<span class="chip"><b>${escapeHtml(value)}</b> ${label}</span>`;
+
   async function loadStats() {
     try {
       const res = await fetch('api/stats');
       const s = await res.json();
-      $('stats').textContent = res.ok
-          ? `${s.documents.join(', ')} · ${s.entities} entities · ${s.relationships} relationships · ${s.communities} communities`
-          : (s.error || 'No index yet. Run the index command first.');
+      $('stats').innerHTML = res.ok
+          ? s.documents.map((d) => `<span class="chip">📄 ${escapeHtml(d)}</span>`).join('')
+            + chip('entities', s.entities) + chip('relationships', s.relationships) + chip('communities', s.communities)
+          : `<span class="chip warn">${escapeHtml(s.error || 'No index yet. Run the index command first.')}</span>`;
     } catch {
-      $('stats').textContent = 'Server not reachable.';
+      $('stats').innerHTML = '<span class="chip warn">Server not reachable</span>';
     }
   }
 
@@ -107,38 +240,44 @@
     if (!images.length) return '';
     const figures = images.map((i) => `
         <figure>
-          <img src="${escapeHtml(i.url.replace(/^\//, ''))}" alt="Page ${i.page}" loading="lazy">
-          <figcaption>Page ${i.page} · ${escapeHtml(i.fileName)}</figcaption>
+          <img src="${escapeHtml(i.url.replace(/^\//, ''))}" alt="Datasheet page ${i.page}" loading="lazy">
+          <figcaption><b>Page ${i.page}</b><span>${escapeHtml(i.fileName)}</span></figcaption>
         </figure>`).join('');
-    return `<div class="card"><strong>Figures from the datasheet</strong><div class="images">${figures}</div></div>`;
+    return `<section class="card"><h2 class="card-title">Figures from the datasheet
+        <span class="meta">Click a page to enlarge</span></h2><div class="images">${figures}</div></section>`;
   }
 
   async function ask(event) {
     event.preventDefault();
     const question = $('question').value.trim();
     if (!question) return;
+    const mode = document.querySelector('input[name=mode]:checked').value;
     $('submit').disabled = true;
-    $('result').innerHTML = '<div class="card muted">Thinking… (this can take a minute)</div>';
+    $('result').innerHTML = '<div class="card loading"><div class="spinner"></div>Searching the knowledge graph… this can take a minute.</div>';
+    const started = performance.now();
     try {
       const res = await fetch('api/query', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({question, mode: $('mode').value})
+        body: JSON.stringify({question, mode})
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      $('result').innerHTML = `<div class="card answer">${renderMarkdown(data.answer || '')}</div>`
+      const seconds = ((performance.now() - started) / 1000).toFixed(1);
+      $('result').innerHTML = `<section class="card"><h2 class="card-title">Answer
+          <span class="meta">${escapeHtml(mode)} search · ${seconds}s</span></h2>
+          <div class="answer">${renderMarkdown(data.answer || '')}</div></section>`
           + renderImages(data.images || []);
     } catch (e) {
-      $('result').innerHTML = `<div class="card error">${escapeHtml(e.message)}</div>`;
+      $('result').innerHTML = `<div class="card error"><strong>Something went wrong.</strong> ${escapeHtml(e.message)}</div>`;
     } finally {
       $('submit').disabled = false;
     }
   }
 
   $('ask').addEventListener('submit', ask);
-  document.querySelectorAll('.examples a').forEach((a) =>
-      a.addEventListener('click', () => { $('question').value = a.dataset.q; $('ask').requestSubmit(); }));
+  document.querySelectorAll('.examples button').forEach((b) =>
+      b.addEventListener('click', () => { $('question').value = b.dataset.q; $('ask').requestSubmit(); }));
   $('result').addEventListener('click', (e) => {
     if (e.target.tagName === 'IMG') {
       $('viewer').querySelector('img').src = e.target.src;
@@ -146,7 +285,17 @@
     }
   });
   $('viewer').addEventListener('click', () => { $('viewer').style.display = 'none'; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('viewer').style.display = 'none'; });
   loadStats();
+
+  // Shareable links: ?q=question&mode=local|global|basic asks on load.
+  const params = new URLSearchParams(location.search);
+  if (params.get('q')) {
+    $('question').value = params.get('q');
+    const modeInput = document.querySelector(`input[name=mode][value="${CSS.escape(params.get('mode') || 'local')}"]`);
+    if (modeInput) modeInput.checked = true;
+    $('ask').requestSubmit();
+  }
 </script>
 </body>
 </html>
